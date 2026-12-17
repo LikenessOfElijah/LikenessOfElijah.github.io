@@ -1,0 +1,2135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Sector Zero: Outpost Defense</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background-color: #07090e; font-family: 'Inter', sans-serif; touch-action: none; }
+    canvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
+    @keyframes wavePulse {
+      0%, 100% { text-shadow: 0 0 12px rgba(56, 189, 248, 0.65); }
+      50% { text-shadow: 0 0 26px rgba(56, 189, 248, 0.95); }
+    }
+    .wave-glow { animation: wavePulse 2.4s infinite ease-in-out; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 relative">
+
+  <canvas id="gameCanvas"></canvas>
+
+  <div id="hudOverlay" class="hidden fixed inset-0 pointer-events-none z-10 flex flex-col justify-between p-3 sm:p-5">
+    <div class="flex items-start justify-between gap-2">
+      <div class="flex flex-col gap-2">
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <div class="px-3.5 py-1.5 rounded-xl bg-slate-950/85 border border-cyan-800/60 shadow-lg backdrop-blur-sm">
+            <div class="text-[10px] font-bold tracking-widest uppercase text-slate-400">Wave</div>
+            <div id="waveDisplay" class="text-2xl sm:text-3xl font-black text-cyan-400 wave-glow leading-none">1</div>
+          </div>
+          <div class="px-3 py-1.5 rounded-xl bg-slate-950/85 border border-slate-800 shadow-lg backdrop-blur-sm">
+            <div class="text-[10px] font-bold tracking-widest uppercase text-slate-400">Sector Deck</div>
+            <div id="deckDisplay" class="text-xs sm:text-sm font-extrabold text-amber-300">Deck 1 — Ground Bay</div>
+          </div>
+        </div>
+
+        <div class="w-48 sm:w-56 p-2 rounded-lg bg-slate-950/85 border border-slate-800 backdrop-blur-sm">
+          <div class="flex justify-between text-[10px] font-bold tracking-wider uppercase text-slate-400 mb-1">
+            <span>Hull Integrity</span>
+            <span id="integrityText">100 / 100</span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden border border-slate-800">
+            <div id="integrityBar" class="h-full bg-emerald-400 transition-all duration-100" style="width: 100%"></div>
+          </div>
+        </div>
+
+        <div class="w-48 sm:w-56 p-1.5 rounded-lg bg-slate-950/85 border border-slate-800 backdrop-blur-sm">
+          <div class="flex justify-between text-[10px] font-bold tracking-wider uppercase text-slate-400 mb-1">
+            <span>Thruster Sprint <span id="hudSprintKey" class="text-sky-300">[SHIFT]</span></span>
+            <span id="sprintText">7.0s</span>
+          </div>
+          <div class="w-full h-2 bg-slate-900 rounded-full overflow-hidden border border-slate-800">
+            <div id="sprintBar" class="h-full bg-sky-400 transition-all duration-75" style="width: 100%"></div>
+          </div>
+        </div>
+
+        <div id="activeAugmentsBar" class="flex flex-wrap gap-1.5 max-w-xs"></div>
+        <div id="activePowerupsBar" class="flex flex-wrap gap-1.5 max-w-xs"></div>
+      </div>
+
+      <div class="flex items-start gap-2 pointer-events-auto">
+        <button id="secretCreditsBtn" type="button" aria-label="Secret Credits" class="w-4 h-4 rounded-sm bg-white/[0.01] hover:bg-amber-400/15 opacity-[0.02] hover:opacity-50 transition-opacity duration-150 cursor-pointer self-start mt-1" title=""></button>
+        <div class="px-4 py-2 rounded-xl bg-slate-950/85 border border-amber-500/40 shadow-lg backdrop-blur-sm text-right">
+          <div class="text-[10px] font-bold tracking-widest uppercase text-slate-400">Credits</div>
+          <div id="creditsDisplay" class="text-xl sm:text-2xl font-black text-amber-400 leading-tight">500</div>
+          <div id="deactivatedDisplay" class="text-[10px] font-semibold text-slate-400">Containment: 0</div>
+        </div>
+        <button id="muteBtn" type="button" class="px-3 py-2.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-xs font-bold uppercase tracking-wider text-slate-200 shadow-lg transition cursor-pointer">SFX: ON</button>
+        <button id="pauseBtn" type="button" class="px-3 py-2.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-xs font-bold uppercase tracking-wider text-slate-200 shadow-lg transition cursor-pointer">Pause</button>
+      </div>
+    </div>
+
+    <div id="waveBanner" class="hidden self-center px-5 py-2 rounded-full bg-slate-950/90 border border-cyan-500/50 text-cyan-200 text-xs sm:text-sm font-extrabold uppercase tracking-widest shadow-2xl backdrop-blur-md">Next Wave in 9s...</div>
+
+    <div id="interactPrompt" class="hidden self-center mb-2 px-4 py-2 rounded-xl bg-slate-950/90 border border-amber-500/50 text-amber-200 text-xs sm:text-sm font-semibold tracking-wide shadow-lg backdrop-blur-md">
+      Press <span id="interactKeyBadge" class="px-1.5 py-0.5 mx-1 rounded bg-amber-500/20 border border-amber-400/50 text-amber-300 font-bold">F</span> to Interact
+    </div>
+
+    <div class="flex flex-wrap items-end justify-between gap-3">
+      <div id="touchControls" class="flex md:hidden items-center gap-2 pointer-events-auto">
+        <button id="touchSprintBtn" type="button" class="px-3 py-2.5 rounded-xl bg-sky-950/90 border border-sky-600/60 text-xs font-bold text-sky-200 active:scale-95">SPRINT</button>
+        <button id="touchInteractBtn" type="button" class="px-3 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700 text-xs font-bold text-amber-300 active:scale-95">USE</button>
+        <button id="touchReloadBtn" type="button" class="px-3 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700 text-xs font-bold text-slate-200 active:scale-95">RELOAD</button>
+        <button id="touchSwitchBtn" type="button" class="px-3 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700 text-xs font-bold text-slate-200 active:scale-95">SWAP</button>
+        <button id="touchSlashBtn" type="button" class="px-3 py-2.5 rounded-xl bg-cyan-950/90 border border-cyan-600/60 text-xs font-bold text-cyan-200 active:scale-95">ARC</button>
+      </div>
+
+      <div class="ml-auto flex items-end gap-2.5 pointer-events-auto">
+        <button id="hudSlashBtn" type="button" title="Short-Range Arc Stun-Slash (30 DMG, Infinite)" class="group px-3.5 py-2.5 rounded-xl bg-slate-950/90 hover:bg-cyan-950/80 active:scale-95 border border-slate-700 hover:border-cyan-500/70 backdrop-blur-md shadow-xl transition flex flex-col items-center justify-center cursor-pointer">
+          <div class="flex items-center gap-1.5">
+            <svg class="w-4 h-4 text-cyan-400 group-hover:text-cyan-300 transition-transform group-hover:scale-110" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            <span class="text-xs font-extrabold tracking-wider uppercase text-slate-100 group-hover:text-cyan-200">ARC SLASH</span>
+            <span id="hudSlashKey" class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-[10px] font-bold text-slate-300">V</span>
+          </div>
+          <span class="text-[10px] font-semibold text-slate-400 mt-0.5">30 DMG · ∞</span>
+        </button>
+
+        <div class="p-3 rounded-xl bg-slate-950/90 border border-slate-800 backdrop-blur-md shadow-2xl min-w-[225px]">
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <span id="weaponName" class="text-sm sm:text-base font-extrabold tracking-wide text-amber-400 uppercase">Scout Blaster</span>
+            <span id="weaponSlotBadge" class="px-1.5 py-0.5 rounded bg-slate-800 text-[10px] font-bold text-slate-400">1 / 2 [Q]</span>
+          </div>
+          <div class="flex items-baseline justify-between">
+            <div class="text-2xl sm:text-3xl font-black tracking-tight text-white">
+              <span id="magAmmo">10</span>
+              <span class="text-sm sm:text-base font-semibold text-slate-500">/ <span id="reserveAmmo">50</span></span>
+            </div>
+            <span id="reloadIndicator" class="hidden text-xs font-bold uppercase tracking-wider text-amber-400 animate-pulse">Charging...</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="startOverlay" class="fixed inset-0 z-20 flex items-center justify-center bg-slate-950/90 backdrop-blur-md p-4">
+    <div class="max-w-lg w-full p-6 sm:p-8 rounded-2xl bg-slate-900/95 border border-slate-800 shadow-2xl text-center">
+      <div class="inline-block px-3 py-1 mb-3 rounded-full bg-cyan-950/80 border border-cyan-800/60 text-cyan-300 text-xs font-bold tracking-widest uppercase">Sci-Fi Containment — 2D Tactical Arcade</div>
+      <h1 class="text-3xl sm:text-4xl font-black tracking-tight text-white uppercase mb-2">Sector Zero: Outpost Defense</h1>
+      <p class="text-xs sm:text-sm text-slate-400 leading-relaxed mb-6">
+        Contain waves of rogue yellow-eyed security bots across a two-deck orbital outpost. Repair window barriers, unlock the 1,000-credit bulkhead door or staircases to move between decks, roll the Mystery Crate, augment your suit upstairs, and breach the cracked upper wall with the Emerald Plasma Pistol to reach Pack-a-Punch.
+      </p>
+      <div class="grid grid-cols-2 gap-2.5 text-left text-xs mb-6 p-3.5 rounded-xl bg-slate-950/80 border border-slate-800/90">
+        <div><span class="text-amber-400 font-bold">WASD</span> — Move</div>
+        <div><span class="text-amber-400 font-bold">Mouse + Click</span> — Aim &amp; Fire</div>
+        <div><span class="text-amber-400 font-bold">SHIFT</span> — 7s Sprint</div>
+        <div><span class="text-amber-400 font-bold">F</span> — Buy / Open / Repair</div>
+        <div><span class="text-amber-400 font-bold">V</span> — Arc Slash (30 DMG · ∞)</div>
+        <div><span class="text-amber-400 font-bold">R / Q</span> — Reload / Swap</div>
+      </div>
+      <button id="startBtn" type="button" class="w-full py-3.5 px-6 rounded-xl bg-cyan-600 hover:bg-cyan-500 active:scale-[0.99] text-white font-extrabold text-sm sm:text-base tracking-wider uppercase shadow-lg shadow-cyan-950/50 transition cursor-pointer">Deploy To Sector Zero</button>
+    </div>
+  </div>
+
+  <div id="augmentOverlay" class="hidden fixed inset-0 z-30 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="max-w-xl w-full p-6 rounded-2xl bg-slate-900/95 border border-cyan-700/60 shadow-2xl max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between gap-2 mb-1">
+        <h2 class="text-xl sm:text-2xl font-black tracking-wider uppercase text-cyan-300">Augmentation Matrix</h2>
+        <div class="text-xs font-extrabold text-amber-400">Credits: <span id="augmentCreditsText">500</span></div>
+      </div>
+      <p class="text-xs text-slate-400 mb-4">Install permanent suit augmentations on Deck 2 to boost survivability, recovery, handling, and firepower.</p>
+      <div id="augmentList" class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4"></div>
+      <div class="flex items-center justify-center my-3">
+        <button id="keyholeUnlockBtn" type="button" aria-label="Keyhole" class="p-1 bg-transparent border-0 shadow-none outline-none cursor-pointer">
+          <svg class="w-6 h-8 text-black block" viewBox="0 0 24 32" fill="currentColor">
+            <circle cx="12" cy="10" r="6.5" />
+            <polygon points="9.2,13.5 14.8,13.5 17,28 7,28" />
+          </svg>
+        </button>
+      </div>
+      <div id="secretAugmentSection" class="hidden pt-3 mt-2 border-t border-amber-500/30">
+        <div class="flex items-center justify-between gap-2 mb-2.5">
+          <span class="text-xs font-black uppercase tracking-widest text-amber-300">Restricted Lower Augments</span>
+          <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-amber-950/80 border border-amber-500/40 text-amber-200">Key Verified</span>
+        </div>
+        <div id="secretAugmentList" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-4"></div>
+      </div>
+      <div class="flex justify-end">
+        <button id="closeAugmentBtn" type="button" class="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-extrabold uppercase tracking-wider text-slate-200 transition cursor-pointer">Close Matrix</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="pauseOverlay" class="hidden fixed inset-0 z-30 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="max-w-lg w-full p-6 rounded-2xl bg-slate-900/95 border border-slate-700 shadow-2xl text-center">
+      <h2 class="text-2xl font-black tracking-wider uppercase text-amber-400 mb-1">Simulation Paused</h2>
+      <p class="text-xs text-slate-400 mb-4">Click any action below to customize your keybinds (Press ESC to cancel)</p>
+      <div class="text-left p-4 rounded-xl bg-slate-950/90 border border-slate-800 mb-5">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-2 mb-3">
+          <div class="text-[11px] font-bold uppercase tracking-widest text-amber-400">Adjustable Keybinds</div>
+          <button id="resetKeybindsBtn" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[11px] font-bold text-slate-300 hover:text-white transition cursor-pointer">Reset Defaults</button>
+        </div>
+        <div id="keybindsList" class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-64 overflow-y-auto pr-1 text-xs"></div>
+        <div class="mt-3 pt-2.5 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+          <span>Aim / Fire: <strong class="text-slate-200">Mouse + Left Click</strong></span>
+          <span>Switch Blaster: <strong id="pauseScrollHint" class="text-slate-200">[Q] / Scroll Wheel</strong></span>
+        </div>
+      </div>
+      <div class="flex flex-col sm:flex-row gap-3 justify-center">
+        <button id="resumeBtn" type="button" class="px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold tracking-wider uppercase transition cursor-pointer">Resume</button>
+        <button id="restartFromPauseBtn" type="button" class="px-6 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold tracking-wider uppercase border border-slate-600 transition cursor-pointer">Restart</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="gameOverOverlay" class="hidden fixed inset-0 z-30 flex items-center justify-center bg-black/85 backdrop-blur-md p-4">
+    <div class="max-w-md w-full p-7 rounded-2xl bg-slate-900 border border-cyan-900/70 shadow-2xl text-center">
+      <div class="text-xs font-bold uppercase tracking-widest text-cyan-400 mb-1">Hull Integrity Depleted</div>
+      <h2 class="text-3xl sm:text-4xl font-black uppercase text-white mb-5">Outpost Offline</h2>
+      <div class="grid grid-cols-3 gap-2 p-4 rounded-xl bg-slate-950 border border-slate-800 mb-6">
+        <div><div class="text-[10px] font-bold uppercase text-slate-500">Wave</div><div id="finalWave" class="text-xl font-black text-cyan-400">1</div></div>
+        <div><div class="text-[10px] font-bold uppercase text-slate-500">Contained</div><div id="finalContained" class="text-xl font-black text-slate-100">0</div></div>
+        <div><div class="text-[10px] font-bold uppercase text-slate-500">Credits</div><div id="finalCredits" class="text-xl font-black text-amber-400">500</div></div>
+      </div>
+      <button id="restartBtn" type="button" class="w-full py-3.5 px-6 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-extrabold tracking-wider uppercase shadow-lg transition cursor-pointer">Redeploy</button>
+    </div>
+  </div>
+
+<script>
+(() => {
+  'use strict';
+
+  const $ = (id) => document.getElementById(id);
+
+  // Audio synthesizer for non-violent sci-fi effects
+  const sfx = {
+    ctx: null,
+    muted: false,
+    init() {
+      if (!this.ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) this.ctx = new AC();
+      }
+      if (this.ctx?.state === 'suspended') this.ctx.resume().catch(() => {});
+    },
+    tone(f0, f1, dur, type = 'triangle', peak = 0.08, delay = 0) {
+      if (this.muted || !this.ctx) return;
+      try {
+        const t = this.ctx.currentTime + delay;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(Math.max(30, f0), t);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(30, f1 || f0), t + dur);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(peak, t + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        osc.connect(g).connect(this.ctx.destination);
+        osc.start(t);
+        osc.stop(t + dur + 0.02);
+      } catch {}
+    },
+    fire(id, upg) {
+      this.init();
+      const b = upg ? 1.15 : 1.0;
+      if (id === 'emerald_pistol') {
+        this.tone(760 * b, 210, 0.16, 'sine', 0.1);
+        this.tone(420 * b, 130, 0.12, 'triangle', 0.06);
+      } else if (id === 'gale_cannon') {
+        this.tone(190 * b, 48, 0.34, 'sawtooth', 0.14);
+        this.tone(340 * b, 85, 0.24, 'sine', 0.09);
+      } else if (id === 'scatter_blaster') {
+        this.tone(260 * b, 70, 0.15, 'sawtooth', 0.11);
+        this.tone(520 * b, 140, 0.09, 'square', 0.05);
+      } else {
+        this.tone(540 * b, 165, 0.08, 'triangle', 0.08);
+      }
+    },
+    arcSlash() { this.init(); this.tone(320, 880, 0.09, 'sine', 0.09); this.tone(660, 240, 0.11, 'triangle', 0.07, 0.03); },
+    plasmaSplash() { this.init(); this.tone(520, 120, 0.24, 'sine', 0.11); this.tone(880, 310, 0.18, 'triangle', 0.06); },
+    buy() { this.init(); this.tone(440, 660, 0.09, 'triangle', 0.09, 0); this.tone(660, 990, 0.13, 'triangle', 0.09, 0.08); },
+    repair() { this.init(); this.tone(280, 420, 0.08, 'square', 0.05); },
+    hurt() { this.init(); this.tone(180, 75, 0.18, 'sawtooth', 0.09); },
+    waveStart() { this.init(); this.tone(220, 330, 0.16, 'triangle', 0.08, 0); this.tone(330, 440, 0.22, 'triangle', 0.08, 0.14); }
+  };
+
+  // Keybinds and local storage persistence
+  const STORAGE_KEY = 'sector_zero_keybinds_v1';
+  const DEFAULT_KEYBINDS = {
+    moveUp: 'KeyW', moveDown: 'KeyS', moveLeft: 'KeyA', moveRight: 'KeyD',
+    sprint: 'ShiftLeft', reload: 'KeyR', interact: 'KeyF',
+    arcSlash: 'KeyV', switchWeapon: 'KeyQ', pause: 'Escape'
+  };
+  const KEYBIND_META = [
+    ['moveUp', 'Move Up'], ['moveDown', 'Move Down'], ['moveLeft', 'Move Left'], ['moveRight', 'Move Right'],
+    ['sprint', 'Thruster Sprint'], ['reload', 'Reload Cell'], ['interact', 'Interact / Buy / Repair'],
+    ['arcSlash', 'Arc Slash (30 DMG)'], ['switchWeapon', 'Switch Blaster'], ['pause', 'Pause / Keybinds']
+  ];
+  const SPECIAL_KEYS = {
+    ShiftLeft: 'SHIFT', ShiftRight: 'R-SHIFT', ControlLeft: 'CTRL', ControlRight: 'R-CTRL',
+    AltLeft: 'ALT', AltRight: 'R-ALT', Space: 'SPACE', Escape: 'ESC',
+    ArrowUp: 'UP', ArrowDown: 'DOWN', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT'
+  };
+
+  function loadKeybinds() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+      const out = { ...DEFAULT_KEYBINDS };
+      for (const k of Object.keys(DEFAULT_KEYBINDS)) {
+        if (typeof parsed[k] === 'string' && parsed[k]) out[k] = parsed[k];
+      }
+      return out;
+    } catch { return { ...DEFAULT_KEYBINDS }; }
+  }
+
+  let keybinds = loadKeybinds();
+  let listeningAction = null;
+
+  const saveKeybinds = () => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(keybinds)); } catch {} };
+  const formatKeyCode = (c) => !c ? 'NONE' : c.startsWith('Key') ? c.slice(3) : c.startsWith('Digit') ? c.slice(5) : (SPECIAL_KEYS[c] || c.toUpperCase());
+
+  // Weapons, crate roll weights, augmentations, and powerups
+  const WEAPONS = {
+    scout_blaster: { id: 'scout_blaster', name: 'Scout Blaster', damage: 34, fireRate: 180, reloadTime: 1150, magSize: 10, maxReserve: 50, speed: 1120, spread: 0.02, pellets: 1, auto: false, color: '#38bdf8' },
+    bolt_carbine: { id: 'bolt_carbine', name: 'Bolt Carbine', damage: 115, fireRate: 720, reloadTime: 1550, magSize: 6, maxReserve: 42, speed: 1400, spread: 0.01, pellets: 1, auto: false, color: '#fbbf24' },
+    pulse_rifle: { id: 'pulse_rifle', name: 'Pulse Rifle', damage: 58, fireRate: 210, reloadTime: 1300, magSize: 16, maxReserve: 96, speed: 1200, spread: 0.025, pellets: 1, auto: false, color: '#fde047' },
+    vector_smg: { id: 'vector_smg', name: 'Vector SMG', damage: 42, fireRate: 92, reloadTime: 1350, magSize: 28, maxReserve: 168, speed: 1100, spread: 0.065, pellets: 1, auto: true, color: '#fb923c' },
+    scatter_blaster: { id: 'scatter_blaster', name: 'Scatter Blaster', damage: 34, fireRate: 620, reloadTime: 1600, magSize: 6, maxReserve: 42, speed: 960, spread: 0.24, pellets: 7, auto: false, color: '#f87171' },
+    heavy_repeater: { id: 'heavy_repeater', name: 'Heavy Repeater', damage: 76, fireRate: 145, reloadTime: 1700, magSize: 22, maxReserve: 132, speed: 1250, spread: 0.04, pellets: 1, auto: true, color: '#eab308' },
+    twin_rotary: { id: 'twin_rotary', name: 'Twin Rotary', damage: 64, fireRate: 70, reloadTime: 2200, magSize: 75, maxReserve: 225, speed: 1280, spread: 0.08, pellets: 1, auto: true, color: '#f43f5e' },
+    emerald_pistol: { id: 'emerald_pistol', name: 'Emerald Plasma Pistol', damage: 320, splashRadius: 96, fireRate: 270, reloadTime: 1600, magSize: 20, maxReserve: 140, speed: 900, spread: 0.02, pellets: 1, auto: false, color: '#4ade80' },
+    gale_cannon: { id: 'gale_cannon', name: 'Gale Pulse Cannon', damage: 980, range: 275, coneAngle: 0.7, fireRate: 680, reloadTime: 2050, magSize: 2, maxReserve: 14, speed: 0, spread: 0, pellets: 0, auto: false, color: '#38bdf8' },
+    aligner: { id: 'aligner', name: 'Aligner', damage: 420, fireRate: 320, reloadTime: 1500, magSize: 12, maxReserve: 84, speed: 1380, spread: 0.008, pellets: 1, auto: false, pierceWalls: true, color: '#22d3ee' },
+    flamethrower: { id: 'flamethrower', name: 'Flamethrower', damage: 28, fireRate: 50, reloadTime: 0, magSize: 100, maxReserve: 0, speed: 520, spread: 0.22, pellets: 2, auto: true, isFlamethrower: true, color: '#f97316' }
+  };
+
+  const MYSTERY_CRATE_WEIGHTED = [
+    ['vector_smg', 24],
+    ['scatter_blaster', 22],
+    ['heavy_repeater', 18],
+    ['twin_rotary', 14],
+    ['emerald_pistol', 6],
+    ['gale_cannon', 6]
+  ];
+
+  function rollMysteryCrateWeapon(consumeGuarantee = false) {
+    if (state.player && state.player.augments && state.player.augments.size >= ALL_AUGMENTATIONS.length) {
+      if (consumeGuarantee && !state.alignerGuaranteedUsed) {
+        state.alignerGuaranteedUsed = true;
+        return 'aligner';
+      }
+      if (Math.random() < 1 / 20) return 'aligner';
+    }
+    let r = Math.random() * 90;
+    for (const [id, w] of MYSTERY_CRATE_WEIGHTED) { r -= w; if (r <= 0) return id; }
+    return 'vector_smg';
+  }
+
+  const createWeaponInstance = (id) => ({ ...WEAPONS[id], upgraded: false, mag: WEAPONS[id].magSize, reserve: WEAPONS[id].maxReserve });
+
+  function upgradeWeaponInstance(w) {
+    if (!w || w.upgraded) return;
+    w.upgraded = true;
+    w.name = `${w.name} MK-II`;
+    w.damage = Math.round(w.damage * 2.15);
+    w.magSize *= 2;
+    w.maxReserve *= 2;
+    if (w.splashRadius) w.splashRadius = Math.round(w.splashRadius * 1.25);
+    if (w.range) w.range = Math.round(w.range * 1.2);
+    w.fireRate = Math.max(55, Math.round(w.fireRate * 0.85));
+    w.mag = w.magSize;
+    w.reserve = w.maxReserve;
+  }
+
+  const AUGMENTATIONS = [
+    { id: 'aegis_hull', name: 'Aegis Hull', perkRef: 'Juggernog-Style', cost: 2500, badgeColor: 'bg-rose-950/90 border-rose-500/60 text-rose-200', desc: 'Reinforces chassis plating for +100 Max Integrity and restores full health.' },
+    { id: 'vita_surge', name: 'Vita-Surge', perkRef: 'Quick Revive-Style', cost: 500, badgeColor: 'bg-sky-950/90 border-sky-500/60 text-sky-200', desc: '500 CR: Speeds up recovery and revives you on hull depletion keeping your weapons.' },
+    { id: 'swift_load', name: 'Swift-Load', perkRef: 'Speed Cola-Style', cost: 3000, badgeColor: 'bg-emerald-950/90 border-emerald-500/60 text-emerald-200', desc: 'Cuts cell reload duration by 45% for rapid sustained containment.' },
+    { id: 'overclock_2x', name: 'Overclock-2X', perkRef: 'Double Tap-Style', cost: 2000, badgeColor: 'bg-amber-950/90 border-amber-500/60 text-amber-200', desc: 'Boosts blaster cadence by 20% and fires a bonus twin harmonic bolt.' }
+  ];
+
+  const SECRET_AUGMENTATIONS = [
+    { id: 'deadshot', name: 'Deadshot', perkRef: 'Deadshot-Style', cost: 2500, badgeColor: 'bg-fuchsia-950/90 border-fuchsia-500/60 text-fuchsia-200', desc: '20% chance for critical strikes dealing 2.25x amplified damage.' },
+    { id: 'staminup', name: 'Stamin-Up', perkRef: 'Stamin-Up-Style', cost: 2000, badgeColor: 'bg-lime-950/90 border-lime-500/60 text-lime-200', desc: 'Faster thruster sprint speed and +5.0s extended sprint capacity.' },
+    { id: 'vulture_aid', name: 'Vulture Aid', perkRef: 'Vulture Aid-Style', cost: 2500, badgeColor: 'bg-yellow-950/90 border-yellow-500/60 text-yellow-200', desc: 'Highlights rogue bot yellow eyes through solid walls and shadow fog.' }
+  ];
+
+  const ALL_AUGMENTATIONS = [...AUGMENTATIONS, ...SECRET_AUGMENTATIONS];
+  const POWERUP_TYPES = ['double_credits', 'instakill', 'max_ammo', 'nuke'];
+
+  const makeBarrier = (id, floor, zone, x, y, w, h, orientation, spawnX, spawnY, entryX, entryY) => ({
+    id, floor, zone, x, y, w, h, orientation, spawnX, spawnY, entryX, entryY, panels: 6, maxPanels: 6, breachTimer: 0
+  });
+
+  const makeStairs = (id, unlocksZone, x, y, targetFloor, landingX, landingY, label) => ({
+    id, cost: 1000, unlocked: false, unlocksZone, x, y, w: 92, h: 112, targetFloor, landingX, landingY, label
+  });
+
+  // Two-deck outpost map definitions
+  const OUTPOST_DEFS = {
+    1: {
+      name: 'Deck 1 — Ground Bay',
+      rooms: [
+        { x: 60, y: 80, w: 500, h: 520, label: 'STARTING BAY', zone: 'start_bay' },
+        { x: 560, y: 80, w: 460, h: 520, label: 'CRATE BAY', zone: 'crate_bay' }
+      ],
+      lights: [
+        { x: 240, y: 245, radius: 225, intensity: 0.22, color: '125, 211, 252', phase: 0.3 },
+        { x: 420, y: 445, radius: 215, intensity: 0.19, color: '253, 224, 71', phase: 1.8 },
+        { x: 760, y: 235, radius: 230, intensity: 0.21, color: '125, 211, 252', phase: 3.1 },
+        { x: 830, y: 475, radius: 220, intensity: 0.22, color: '251, 191, 36', phase: 4.4 }
+      ],
+      walls: [
+        { x: 40, y: 60, w: 200, h: 20 }, { x: 370, y: 60, w: 190, h: 20 },
+        { x: 40, y: 80, w: 20, h: 195 }, { x: 40, y: 405, w: 20, h: 195 },
+        { x: 40, y: 600, w: 200, h: 20 }, { x: 370, y: 600, w: 190, h: 20 },
+        { x: 550, y: 80, w: 20, h: 210 }, { x: 550, y: 395, w: 20, h: 205 },
+        { x: 560, y: 60, w: 480, h: 20 },
+        { x: 1020, y: 80, w: 20, h: 195 }, { x: 1020, y: 405, w: 20, h: 195 },
+        { x: 560, y: 600, w: 155, h: 20 }, { x: 845, y: 600, w: 195, h: 20 },
+        { x: 280, y: 312, w: 54, h: 54, spawnPillar: true },
+        { x: 705, y: 225, w: 46, h: 46 }, { x: 705, y: 430, w: 46, h: 46 }
+      ],
+      externalTurbine: { x: 1120, y: 150, radius: 22, spunUp: false, angle: 0, spinSpeed: 0 },
+      barriers: [
+        makeBarrier('d1_bar_start_n', 1, 'start_bay', 240, 60, 130, 20, 'h', 305, 12, 305, 125),
+        makeBarrier('d1_bar_start_w', 1, 'start_bay', 40, 275, 20, 130, 'v', -8, 340, 105, 340),
+        makeBarrier('d1_bar_start_s', 1, 'start_bay', 240, 600, 130, 20, 'h', 305, 668, 305, 555),
+        makeBarrier('d1_bar_crate_e', 1, 'crate_bay', 1020, 275, 20, 130, 'v', 1088, 340, 975, 340),
+        makeBarrier('d1_bar_crate_s', 1, 'crate_bay', 715, 600, 130, 20, 'h', 780, 668, 780, 555)
+      ],
+      doors: [{ id: 'd1_bulkhead_door', floor: 1, unlocksZone: 'crate_bay', name: 'Bulkhead Door', cost: 1000, x: 550, y: 290, w: 20, h: 105, open: false }],
+      wallBuys: [
+        { id: 'wb_bolt', floor: 1, weaponId: 'bolt_carbine', cost: 200, ammoCost: 100, x: 455, y: 92, facing: 'down' },
+        { id: 'wb_pulse', floor: 1, weaponId: 'pulse_rifle', cost: 600, ammoCost: 300, x: 455, y: 588, facing: 'up' },
+        { id: 'wb_vector', floor: 1, weaponId: 'vector_smg', cost: 1200, ammoCost: 600, x: 685, y: 92, facing: 'down' }
+      ],
+      mysteryCrate: { id: 'mystery_crate', floor: 1, x: 875, y: 495, w: 118, h: 48, cost: 950, state: 'idle', timer: 0, rolledWeaponId: null, cycleWeaponId: 'vector_smg' },
+      augmentMachine: null,
+      packAPunch: null,
+      secretCrackedWall: null,
+      stairs: [
+        makeStairs('stairs_west_up', 'upper_deck', 82, 98, 2, 215, 154, 'WEST STAIRS UP'),
+        makeStairs('stairs_east_up', 'upper_deck', 906, 98, 2, 865, 154, 'EAST STAIRS UP')
+      ]
+    },
+    2: {
+      name: 'Deck 2 — Upper Deck',
+      rooms: [
+        { x: 60, y: 80, w: 500, h: 520, label: 'WEST OVERLOOK', zone: 'upper_deck' },
+        { x: 560, y: 80, w: 460, h: 520, label: 'EAST CATWALK', zone: 'upper_deck' },
+        { x: 1020, y: 440, w: 220, h: 180, label: 'OVERCHARGE VAULT', zone: 'upper_deck', secret: true },
+        { x: 1240, y: 440, w: 220, h: 180, label: 'EMPTY CHAMBER', zone: 'upper_deck', eastVault: true }
+      ],
+      lights: [
+        { x: 255, y: 235, radius: 230, intensity: 0.21, color: '125, 211, 252', phase: 0.7 },
+        { x: 330, y: 475, radius: 215, intensity: 0.19, color: '56, 189, 248', phase: 2.2 },
+        { x: 785, y: 245, radius: 230, intensity: 0.21, color: '125, 211, 252', phase: 3.8 },
+        { x: 1125, y: 530, radius: 190, intensity: 0.24, color: '232, 121, 249', phase: 5.0, secret: true }
+      ],
+      walls: [
+        { x: 40, y: 60, w: 225, h: 20 }, { x: 395, y: 60, w: 280, h: 20 }, { x: 805, y: 60, w: 235, h: 20 },
+        { x: 40, y: 80, w: 20, h: 520 },
+        { x: 1020, y: 80, w: 20, h: 195 }, { x: 1020, y: 405, w: 20, h: 90 },
+        { x: 40, y: 600, w: 1000, h: 20 },
+        { x: 1040, y: 440, w: 200, h: 20, secret: true },
+        { x: 1220, y: 460, w: 20, h: 35, secret: true },
+        { x: 1220, y: 565, w: 20, h: 35, secret: true },
+        { x: 1040, y: 600, w: 200, h: 20, secret: true },
+        { x: 1240, y: 440, w: 220, h: 20, eastVault: true },
+        { x: 1440, y: 460, w: 20, h: 140, eastVault: true },
+        { x: 1240, y: 600, w: 220, h: 20, eastVault: true },
+        { x: 550, y: 80, w: 20, h: 165 }, { x: 550, y: 415, w: 20, h: 185 },
+        { x: 280, y: 312, w: 54, h: 54 }, { x: 755, y: 312, w: 50, h: 50 }
+      ],
+      secretCrackedWall: { x: 1020, y: 495, w: 20, h: 105, breached: false },
+      eastVaultDoor: { x: 1220, y: 495, w: 20, h: 70, open: false },
+      generator: { x: 890, y: 470, w: 56, h: 38, on: false },
+      packAPunch: { x: 1110, y: 505, w: 84, h: 52, cost: 5000 },
+      barriers: [
+        makeBarrier('d2_bar_nw', 2, 'upper_deck', 265, 60, 130, 20, 'h', 330, 12, 330, 125),
+        makeBarrier('d2_bar_ne', 2, 'upper_deck', 675, 60, 130, 20, 'h', 740, 12, 740, 125),
+        makeBarrier('d2_bar_e', 2, 'upper_deck', 1020, 275, 20, 130, 'v', 1088, 340, 975, 340)
+      ],
+      doors: [],
+      wallBuys: [
+        { id: 'wb_scatter', floor: 2, weaponId: 'scatter_blaster', cost: 1500, ammoCost: 750, x: 195, y: 588, facing: 'up' },
+        { id: 'wb_repeater', floor: 2, weaponId: 'heavy_repeater', cost: 1800, ammoCost: 900, x: 825, y: 588, facing: 'up' },
+        { id: 'wb_flamethrower', floor: 2, weaponId: 'flamethrower', cost: 7500, ammoCost: 3750, x: 1340, y: 468, facing: 'down', eastVault: true }
+      ],
+      mysteryCrate: null,
+      augmentMachine: { id: 'augment_matrix', floor: 2, x: 615, y: 105, w: 96, h: 46 },
+      stairs: [
+        makeStairs('stairs_west_down', 'upper_deck', 82, 98, 1, 215, 154, 'WEST STAIRS DOWN'),
+        makeStairs('stairs_east_down', 'upper_deck', 906, 98, 1, 865, 154, 'EAST STAIRS DOWN')
+      ]
+    }
+  };
+
+  const STAIR_PAIRS = {
+    stairs_west_up: 'stairs_west_down', stairs_west_down: 'stairs_west_up',
+    stairs_east_up: 'stairs_east_down', stairs_east_down: 'stairs_east_up'
+  };
+
+  // Simulation state
+  const canvas = $('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  const fogCanvas = document.createElement('canvas');
+  const fogCtx = fogCanvas.getContext('2d');
+  const SPRINT_MAX = 7.0;
+
+  const state = {
+    running: false, paused: false, augmentOpen: false, gameOver: false, lastTime: 0,
+    decks: null, unlockedZones: new Set(['start_bay']),
+    player: {
+      x: 245, y: 435, radius: 17, angle: -Math.PI / 2, floor: 1,
+      health: 100, maxHealth: 100, regenDelay: 0, credits: 500, contained: 0,
+      speed: 215, sprintTime: SPRINT_MAX, maxSprintTime: SPRINT_MAX, isSprinting: false,
+      augments: new Set(), weapons: [], activeSlot: 0, lastFireTime: 0,
+      reloading: false, reloadEndTime: 0, stairCooldown: 0, slashCooldown: 0,
+      hurtFlash: 0, muzzleFlash: 0
+    },
+    wave: 1, botsToSpawn: 5, botsSpawned: 0, spawnTimer: 1.6, intermissionTimer: 0,
+    bots: [], projectiles: [], powerups: [], particles: [], slashArcs: [], shockwaves: [], splashZones: [], floatingTexts: [],
+    spawnPillarBroken: false, spawnKey: null, hiddenKeyInventory: [], keyholeUnlocked: false,
+    alignerGuaranteedUsed: false,
+    powerupCounter: 0, powerupTimers: { doubleCredits: 0, instakill: 0 },
+    camera: { x: 245, y: 435, shake: 0 },
+    keys: {},
+    mouse: { x: 0, y: 0, worldX: 0, worldY: 0, down: false },
+    touch: { active: false, id: null, startX: 0, startY: 0, dx: 0, dy: 0 },
+    touchSprintHeld: false,
+    activePrompt: null,
+    repairCooldown: 0
+  };
+
+  const cloneDecks = () => JSON.parse(JSON.stringify(OUTPOST_DEFS));
+  const dist2D = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
+  const pointInRect = (px, py, r) => px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
+
+  function spawnParticle(x, y, vx, vy, size, color, floor, life, glow = true) {
+    state.particles.push({ x, y, vx, vy, size, color, glow, floor, life, maxLife: life });
+  }
+
+  function spawnFloatingText(x, y, text, color = '#fbbf24') {
+    state.floatingTexts.push({ x, y, text, color, life: 1.05, vy: -38 });
+  }
+
+  function awardCredits(amount, worldX = null, worldY = null) {
+    const adj = amount > 0 && state.powerupTimers.doubleCredits > 0 ? amount * 2 : amount;
+    state.player.credits = Math.max(0, state.player.credits + adj);
+    if (worldX !== null && worldY !== null) {
+      spawnFloatingText(worldX, worldY, `${adj >= 0 ? '+' : ''}${adj} CR`, adj >= 0 ? '#fbbf24' : '#f87171');
+    }
+    updateHUD();
+  }
+
+  function startNewGame() {
+    sfx.init();
+    state.decks = cloneDecks();
+    state.unlockedZones = new Set(['start_bay']);
+    Object.assign(state, {
+      running: true, paused: false, augmentOpen: false, gameOver: false,
+      wave: 1, botsToSpawn: 5, botsSpawned: 0, spawnTimer: 1.6, intermissionTimer: 0,
+      bots: [], projectiles: [], powerups: [], particles: [], slashArcs: [], shockwaves: [], splashZones: [], floatingTexts: [],
+      spawnPillarBroken: false, spawnKey: null, hiddenKeyInventory: [], keyholeUnlocked: false,
+      alignerGuaranteedUsed: false,
+      powerupCounter: 0, activePrompt: null, repairCooldown: 0, touchSprintHeld: false
+    });
+    state.powerupTimers = { doubleCredits: 0, instakill: 0 };
+    state.player = {
+      x: 245, y: 435, radius: 17, angle: -Math.PI / 2, floor: 1,
+      health: 100, maxHealth: 100, regenDelay: 0, credits: 500, contained: 0,
+      speed: 215, sprintTime: SPRINT_MAX, maxSprintTime: SPRINT_MAX, isSprinting: false,
+      augments: new Set(), weapons: [createWeaponInstance('scout_blaster')], activeSlot: 0,
+      lastFireTime: 0, reloading: false, reloadEndTime: 0, stairCooldown: 0, slashCooldown: 0,
+      hurtFlash: 0, muzzleFlash: 0
+    };
+    state.camera = { x: state.player.x, y: state.player.y, shake: 0 };
+    state.keys = {};
+    state.mouse.down = false;
+    state.touch = { active: false, id: null, startX: 0, startY: 0, dx: 0, dy: 0 };
+
+    $('startOverlay').classList.add('hidden');
+    $('gameOverOverlay').classList.add('hidden');
+    $('pauseOverlay').classList.add('hidden');
+    $('augmentOverlay').classList.add('hidden');
+    $('hudOverlay').classList.remove('hidden');
+    syncKeybindLabels();
+    updateHUD();
+    sfx.waveStart();
+  }
+
+  function circleSegmentHit(cx, cy, r, x1, y1, x2, y2) {
+    const dx = x2 - x1, dy = y2 - y1, lenSq = dx * dx + dy * dy;
+    const t = lenSq > 1e-8 ? Math.max(0, Math.min(1, ((cx - x1) * dx + (cy - y1) * dy) / lenSq)) : 0;
+    return dist2D(cx, cy, x1 + t * dx, y1 + t * dy) <= r;
+  }
+
+  // Keybinds and augmentation modal rendering
+  function syncKeybindLabels() {
+    if ($('hudSprintKey')) $('hudSprintKey').textContent = `[${formatKeyCode(keybinds.sprint)}]`;
+    if ($('hudSlashKey')) $('hudSlashKey').textContent = formatKeyCode(keybinds.arcSlash);
+    if ($('interactKeyBadge')) $('interactKeyBadge').textContent = formatKeyCode(keybinds.interact);
+    if ($('pauseScrollHint')) $('pauseScrollHint').textContent = `[${formatKeyCode(keybinds.switchWeapon)}] / Scroll Wheel`;
+    if (state.player.weapons.length) updateHUD();
+  }
+
+  function renderKeybindsUI() {
+    const list = $('keybindsList');
+    if (!list) return;
+    list.innerHTML = '';
+    for (const [action, label] of KEYBIND_META) {
+      const active = listeningAction === action;
+      const row = document.createElement('div');
+      row.className = 'flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-900/90 border ' + (active ? 'border-amber-400/80 bg-amber-950/30' : 'border-slate-800');
+      const span = document.createElement('span');
+      span.className = 'text-slate-300 font-medium truncate';
+      span.textContent = label;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = active
+        ? 'px-2.5 py-1 rounded bg-amber-400 text-slate-950 font-extrabold text-[11px] tracking-wide animate-pulse shrink-0 cursor-pointer'
+        : 'px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-amber-300 font-bold text-[11px] tracking-wider min-w-[64px] text-center shrink-0 transition cursor-pointer';
+      btn.textContent = active ? 'Press any key...' : formatKeyCode(keybinds[action]);
+      btn.addEventListener('click', (ev) => { ev.stopPropagation(); listeningAction = active ? null : action; renderKeybindsUI(); });
+      row.append(span, btn);
+      list.appendChild(row);
+    }
+  }
+
+  function buildAugmentCard(aug, compact) {
+    const owned = state.player.augments.has(aug.id);
+    const canAfford = !owned && state.player.credits >= aug.cost;
+    const card = document.createElement('div');
+    card.className = (compact ? 'p-3 ' : 'p-3.5 ') + 'rounded-xl bg-slate-950/90 border ' + (owned ? 'border-emerald-500/60' : 'border-slate-800') + ' flex flex-col justify-between gap-2';
+    card.innerHTML = compact
+      ? `<div><div class="flex items-center justify-between gap-1 mb-1"><span class="text-xs font-extrabold text-white">${aug.name}</span><span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-amber-300">${aug.perkRef}</span></div><p class="text-[10px] text-slate-400 leading-snug">${aug.desc}</p></div>`
+      : `<div><div class="flex items-center justify-between gap-2 mb-1"><span class="text-sm font-extrabold text-white">${aug.name}</span><span class="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-800 text-cyan-300">${aug.perkRef}</span></div><p class="text-xs text-slate-400 leading-relaxed">${aug.desc}</p></div>`;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.disabled = owned || !canAfford;
+    btn.className = (compact ? 'w-full py-1.5 rounded-lg text-[11px] ' : 'w-full py-2 rounded-lg text-xs ') + 'font-extrabold uppercase tracking-wider transition ' +
+      (owned ? 'bg-emerald-950/70 border border-emerald-600/50 text-emerald-300 cursor-default'
+        : canAfford ? (compact ? 'bg-amber-500 hover:bg-amber-400 text-slate-950 cursor-pointer' : 'bg-cyan-600 hover:bg-cyan-500 text-white cursor-pointer')
+          : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed');
+    btn.textContent = owned ? 'Installed' : `${aug.cost} CR`;
+    if (!owned) btn.addEventListener('click', () => purchaseAugmentation(aug.id));
+    card.appendChild(btn);
+    return card;
+  }
+
+  function renderAugmentationUI() {
+    $('augmentCreditsText').textContent = state.player.credits;
+    const mainList = $('augmentList');
+    mainList.innerHTML = '';
+    for (const aug of AUGMENTATIONS) mainList.appendChild(buildAugmentCard(aug, false));
+
+    const keyholeBtn = $('keyholeUnlockBtn');
+    const secretSection = $('secretAugmentSection');
+    const secretList = $('secretAugmentList');
+    const hasKey = state.hiddenKeyInventory.length > 0;
+    keyholeBtn.className = 'p-1 bg-transparent border-0 shadow-none outline-none ' +
+      (state.keyholeUnlocked ? 'cursor-default' : hasKey ? 'cursor-pointer' : 'cursor-not-allowed');
+    secretSection.classList.toggle('hidden', !state.keyholeUnlocked);
+    secretList.innerHTML = '';
+    for (const sAug of SECRET_AUGMENTATIONS) secretList.appendChild(buildAugmentCard(sAug, true));
+  }
+
+  function purchaseAugmentation(augId) {
+    const p = state.player;
+    const aug = ALL_AUGMENTATIONS.find((a) => a.id === augId);
+    if (p.augments.has(augId) || !aug || p.credits < aug.cost) return;
+    awardCredits(-aug.cost);
+    p.augments.add(augId);
+    if (augId === 'aegis_hull') { p.maxHealth += 100; p.health = p.maxHealth; }
+    else if (augId === 'staminup') { p.maxSprintTime = SPRINT_MAX + 5.0; p.sprintTime = p.maxSprintTime; }
+    sfx.buy();
+    renderAugmentationUI();
+    updateHUD();
+  }
+
+  function openAugmentModal() {
+    if (!state.running || state.gameOver) return;
+    state.augmentOpen = true;
+    state.keys = {};
+    state.mouse.down = false;
+    state.touchSprintHeld = false;
+    renderAugmentationUI();
+    $('augmentOverlay').classList.remove('hidden');
+  }
+
+  function closeAugmentModal() {
+    state.augmentOpen = false;
+    state.keys = {};
+    state.mouse.down = false;
+    $('augmentOverlay').classList.add('hidden');
+  }
+
+  // Combat, weapons, powerups, and interactions
+  const rollCritAmount = (base) =>
+    (state.player.augments.has('deadshot') && Math.random() < 0.2)
+      ? { amount: Math.round(base * 2.25), isCrit: true }
+      : { amount: base, isCrit: false };
+
+  function damageBot(b, amount, isArcSlash = false) {
+    const crit = state.powerupTimers.instakill > 0 ? { amount: Math.max(amount, b.hp), isCrit: false } : rollCritAmount(amount);
+    b.hp -= crit.amount;
+    b.hitFlash = 0.12;
+    if (crit.isCrit && b.hp > 0) spawnFloatingText(b.x, b.y - 16, 'CRIT!', '#e879f9');
+
+    for (let i = 0; i < 6; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 45 + Math.random() * 120;
+      spawnParticle(b.x, b.y, Math.cos(ang) * spd, Math.sin(ang) * spd, 2.5 + Math.random() * 2, '#38bdf8', b.floor, 0.28 + Math.random() * 0.2);
+    }
+
+    if (b.hp <= 0) {
+      const idx = state.bots.indexOf(b);
+      if (idx !== -1) state.bots.splice(idx, 1);
+      state.player.contained += 1;
+      awardCredits(isArcSlash ? 130 : 90, b.x, b.y);
+      state.powerupCounter += 1;
+      if (Math.random() * 100 < state.powerupCounter) {
+        spawnPowerupDrop(b.x, b.y, b.floor);
+        state.powerupCounter = 1;
+      }
+      updateHUD();
+    } else {
+      awardCredits(10);
+    }
+  }
+
+  function performArcSlash() {
+    const p = state.player;
+    if (p.slashCooldown > 0) return;
+    p.slashCooldown = 0.42;
+    sfx.arcSlash();
+    const reach = 66;
+    state.slashArcs.push({ x: p.x, y: p.y, angle: p.angle, radius: reach, floor: p.floor, life: 0.18, maxLife: 0.18 });
+    for (let i = state.bots.length - 1; i >= 0; i--) {
+      const b = state.bots[i];
+      if (b.floor !== p.floor) continue;
+      const dx = b.x - p.x, dy = b.y - p.y, dist = Math.hypot(dx, dy);
+      if (dist <= reach + b.radius) {
+        let diff = Math.atan2(dy, dx) - p.angle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        if (Math.abs(diff) <= 0.95 && hasLineOfSight(p.x, p.y, b.x, b.y, p.floor)) {
+          const ang = Math.atan2(dy, dx);
+          b.vx += Math.cos(ang) * 220;
+          b.vy += Math.sin(ang) * 220;
+          damageBot(b, 30, true);
+        }
+      }
+    }
+  }
+
+  function giveOrReplaceWeapon(weaponId) {
+    const p = state.player;
+    const idx = p.weapons.findIndex((w) => w.id === weaponId);
+    if (idx !== -1) {
+      p.weapons[idx].mag = p.weapons[idx].magSize;
+      p.weapons[idx].reserve = p.weapons[idx].maxReserve;
+      p.activeSlot = idx;
+    } else {
+      const inst = createWeaponInstance(weaponId);
+      if (p.weapons.length < 2) { p.weapons.push(inst); p.activeSlot = p.weapons.length - 1; }
+      else p.weapons[p.activeSlot] = inst;
+    }
+    p.reloading = false;
+    updateHUD();
+  }
+
+  function teleportAcrossStaircase(stair) {
+    const p = state.player;
+    if (p.stairCooldown > 0) return;
+    p.floor = stair.targetFloor;
+    p.x = stair.landingX;
+    p.y = stair.landingY;
+    p.stairCooldown = 0.7;
+    state.camera.x = p.x;
+    state.camera.y = p.y;
+    state.projectiles = [];
+    sfx.repair();
+    updateHUD();
+  }
+
+  function tryInteract() {
+    const p = state.player;
+    const pr = state.activePrompt;
+    if (!pr) return;
+    const obj = pr.obj;
+    if (pr.type === 'door' && !obj.open && p.credits >= obj.cost) {
+      obj.open = true;
+      if (obj.unlocksZone) state.unlockedZones.add(obj.unlocksZone);
+      awardCredits(-obj.cost, obj.x + obj.w / 2, obj.y + obj.h / 2);
+      sfx.buy();
+    } else if (pr.type === 'stairs') {
+      if (!obj.unlocked && p.credits >= obj.cost) {
+        obj.unlocked = true;
+        if (obj.unlocksZone) state.unlockedZones.add(obj.unlocksZone);
+        const paired = state.decks[obj.targetFloor].stairs.find((s) => s.id === STAIR_PAIRS[obj.id]);
+        if (paired) paired.unlocked = true;
+        awardCredits(-obj.cost, obj.x + obj.w / 2, obj.y + obj.h / 2);
+        sfx.buy();
+        spawnFloatingText(obj.x + obj.w / 2, obj.y, 'STAIRCASE UNLOCKED', '#38bdf8');
+      } else if (obj.unlocked) teleportAcrossStaircase(obj);
+    } else if (pr.type === 'barrier' && obj.panels < obj.maxPanels && state.repairCooldown <= 0) {
+      obj.panels += 1;
+      state.repairCooldown = 0.55;
+      awardCredits(10, obj.x + obj.w / 2, obj.y + obj.h / 2);
+      sfx.repair();
+    } else if (pr.type === 'wallbuy') {
+      const price = p.weapons.some((w) => w.id === obj.weaponId) ? obj.ammoCost : obj.cost;
+      if (p.credits >= price) { awardCredits(-price, obj.x, obj.y); giveOrReplaceWeapon(obj.weaponId); sfx.buy(); }
+    } else if (pr.type === 'pack_a_punch') {
+      const cur = p.weapons[p.activeSlot];
+      if (cur && !cur.upgraded && p.credits >= obj.cost) {
+        awardCredits(-obj.cost, obj.x + obj.w / 2, obj.y);
+        upgradeWeaponInstance(cur);
+        p.reloading = false;
+        updateHUD();
+        sfx.buy();
+        spawnFloatingText(obj.x + obj.w / 2, obj.y - 12, 'OVERCHARGED MK-II!', '#f472b6');
+      }
+    } else if (pr.type === 'generator') {
+      const turb = state.decks[1].externalTurbine;
+      if (!obj.on && turb?.spunUp) {
+        obj.on = true;
+        const vaultDoor = state.decks[2].eastVaultDoor;
+        if (vaultDoor) vaultDoor.open = true;
+        sfx.buy();
+        spawnFloatingText(obj.x + obj.w / 2, obj.y - 10, 'EAST CHAMBER OPENED', '#38bdf8');
+      }
+    } else if (pr.type === 'mystery_crate') {
+      if (obj.state === 'idle' && p.credits >= obj.cost) {
+        awardCredits(-obj.cost, obj.x + obj.w / 2, obj.y);
+        obj.state = 'rolling'; obj.timer = 2.5; sfx.buy();
+      } else if (obj.state === 'ready' && obj.rolledWeaponId) {
+        giveOrReplaceWeapon(obj.rolledWeaponId);
+        obj.state = 'idle'; obj.rolledWeaponId = null; sfx.buy();
+      }
+    } else if (pr.type === 'augment_lab') openAugmentModal();
+  }
+
+  function spawnPowerupDrop(x, y, floor) {
+    state.powerups.push({ id: `pu_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, type: POWERUP_TYPES[Math.floor(Math.random() * POWERUP_TYPES.length)], x, y, floor, radius: 13, life: 16.0 });
+  }
+
+  function applyPowerup(type, x, y) {
+    sfx.buy();
+    if (type === 'double_credits') { state.powerupTimers.doubleCredits = 30.0; spawnFloatingText(x, y, '2X CREDITS (30s)', '#fbbf24'); }
+    else if (type === 'instakill') { state.powerupTimers.instakill = 45.0; spawnFloatingText(x, y, 'INSTAKILL (45s)', '#f87171'); }
+    else if (type === 'max_ammo') {
+      for (const w of state.player.weapons) { w.mag = w.magSize; w.reserve = w.maxReserve; }
+      state.player.reloading = false;
+      spawnFloatingText(x, y, 'MAX AMMO', '#34d399');
+    } else if (type === 'nuke') {
+      for (const b of state.bots) {
+        for (let k = 0; k < 8; k++) {
+          const ang = Math.random() * Math.PI * 2, spd = 60 + Math.random() * 140;
+          spawnParticle(b.x, b.y, Math.cos(ang) * spd, Math.sin(ang) * spd, 3, '#fb923c', b.floor, 0.35);
+        }
+        state.player.contained += 1;
+      }
+      state.bots = [];
+      awardCredits(400, x, y);
+      spawnFloatingText(x, y - 16, 'NUKE +400 CR', '#fb923c');
+    }
+    updateHUD();
+  }
+
+  function getFloorRects(floorNum, includeBarriers, sightOnly) {
+    const f = state.decks[floorNum];
+    const secretUnlocked = Boolean(f.secretCrackedWall?.breached);
+    const eastUnlocked = Boolean(f.eastVaultDoor?.open);
+    const rects = [];
+    for (const w of f.walls) {
+      if (w.secret && !secretUnlocked) continue;
+      if (w.eastVault && !eastUnlocked) continue;
+      if (floorNum === 1 && state.spawnPillarBroken && w.spawnPillar) continue;
+      rects.push(w);
+    }
+    if (f.secretCrackedWall && !f.secretCrackedWall.breached) rects.push(f.secretCrackedWall);
+    if (f.eastVaultDoor && !f.eastVaultDoor.open) rects.push(f.eastVaultDoor);
+    for (const d of f.doors) if (!d.open) rects.push(d);
+    if (includeBarriers) for (const b of f.barriers) if (b.panels > 0) rects.push(b);
+    void sightOnly;
+    return rects;
+  }
+
+  const getFloorMovementRects = (f, inc = true) => getFloorRects(f, inc, false);
+  const getSightOccluders = (f) => getFloorRects(f, true, true);
+
+  function circleRectResolve(cx, cy, r, rect) {
+    const clx = Math.max(rect.x, Math.min(cx, rect.x + rect.w));
+    const cly = Math.max(rect.y, Math.min(cy, rect.y + rect.h));
+    const dx = cx - clx, dy = cy - cly, d2 = dx * dx + dy * dy;
+    if (d2 >= r * r) return { x: cx, y: cy };
+    const d = Math.sqrt(d2);
+    if (d > 1e-4) { const ov = r - d; return { x: cx + (dx / d) * ov, y: cy + (dy / d) * ov }; }
+    const pens = [
+      [Math.abs(cx - rect.x), cx - rect.x - r, cy],
+      [Math.abs(rect.x + rect.w - cx), cx + rect.x + rect.w - cx + r, cy],
+      [Math.abs(cy - rect.y), cx, cy - rect.y - r],
+      [Math.abs(rect.y + rect.h - cy), cx, cy + rect.y + rect.h - cy + r]
+    ];
+    let best = pens[0];
+    for (const p of pens) if (p[0] < best[0]) best = p;
+    return { x: best[1], y: best[2] };
+  }
+
+  function segmentIntersect(ax, ay, bx, by, cx, cy, dx, dy) {
+    const rX = bx - ax, rY = by - ay, sX = dx - cx, sY = dy - cy;
+    const denom = rX * sY - rY * sX;
+    if (Math.abs(denom) < 1e-8) return null;
+    const u = ((cx - ax) * rY - (cy - ay) * rX) / denom;
+    const t = ((cx - ax) * sY - (cy - ay) * sX) / denom;
+    return (t >= 0 && t <= 1 && u >= 0 && u <= 1) ? { x: ax + t * rX, y: ay + t * rY, t } : null;
+  }
+
+  function hasLineOfSight(x1, y1, x2, y2, floorNum) {
+    for (const b of getSightOccluders(floorNum)) {
+      const edges = [[b.x, b.y, b.x + b.w, b.y], [b.x + b.w, b.y, b.x + b.w, b.y + b.h], [b.x + b.w, b.y + b.h, b.x, b.y + b.h], [b.x, b.y + b.h, b.x, b.y]];
+      for (const e of edges) if (segmentIntersect(x1, y1, x2, y2, e[0], e[1], e[2], e[3])) return false;
+    }
+    return true;
+  }
+
+  function computeVisibilityPolygon(ox, oy, floorNum, maxDist = 920) {
+    const blockers = getSightOccluders(floorNum);
+    const segments = [[-120, -120, 1620, -120], [1620, -120, 1620, 820], [1620, 820, -120, 820], [-120, 820, -120, -120]];
+    const angles = [];
+    for (const b of blockers) {
+      const c = [[b.x, b.y], [b.x + b.w, b.y], [b.x + b.w, b.y + b.h], [b.x, b.y + b.h]];
+      segments.push([c[0][0], c[0][1], c[1][0], c[1][1]], [c[1][0], c[1][1], c[2][0], c[2][1]], [c[2][0], c[2][1], c[3][0], c[3][1]], [c[3][0], c[3][1], c[0][0], c[0][1]]);
+      for (const [cx, cy] of c) {
+        const a = Math.atan2(cy - oy, cx - ox);
+        angles.push(a - 0.0004, a, a + 0.0004);
+      }
+    }
+    for (let i = 0; i < 72; i++) angles.push((i / 72) * Math.PI * 2);
+    angles.sort((a, b) => a - b);
+    return angles.map((ang) => {
+      const dx = Math.cos(ang) * maxDist, dy = Math.sin(ang) * maxDist;
+      let hitPt = { x: ox + dx, y: oy + dy, t: 1 };
+      for (const s of segments) {
+        const hit = segmentIntersect(ox, oy, ox + dx, oy + dy, s[0], s[1], s[2], s[3]);
+        if (hit && hit.t < hitPt.t) hitPt = hit;
+      }
+      return { x: hitPt.x, y: hitPt.y };
+    });
+  }
+
+  function switchWeapon() {
+    const p = state.player;
+    if (p.weapons.length <= 1) return;
+    p.reloading = false;
+    p.activeSlot = (p.activeSlot + 1) % p.weapons.length;
+    updateHUD();
+  }
+
+  function startReload() {
+    const p = state.player, w = p.weapons[p.activeSlot];
+    if (!w || w.isFlamethrower || p.reloading || w.mag >= w.magSize || w.reserve <= 0) return;
+    p.reloading = true;
+    p.reloadEndTime = performance.now() + w.reloadTime * (p.augments.has('swift_load') ? 0.55 : 1.0);
+    updateHUD();
+  }
+
+  function tryFireWeapon() {
+    const p = state.player, w = p.weapons[p.activeSlot];
+    if (p.reloading || !w) return;
+    const now = performance.now();
+    if (w.isFlamethrower) {
+      if (w.mag < 0.5) return;
+      const rate = 50;
+      if (now - p.lastFireTime < rate) return;
+      p.lastFireTime = now;
+      p.muzzleFlash = 0.06;
+      sfx.fire('scatter_blaster', w.upgraded);
+      const mx = p.x + Math.cos(p.angle) * 24, my = p.y + Math.sin(p.angle) * 24;
+      for (let i = 0; i < 2; i++) {
+        const ang = p.angle + (Math.random() - 0.5) * w.spread;
+        state.projectiles.push({
+          x: mx, y: my, vx: Math.cos(ang) * w.speed, vy: Math.sin(ang) * w.speed,
+          damage: w.damage, weaponId: w.id, upgraded: w.upgraded, splashRadius: 0,
+          color: i === 0 ? '#f97316' : '#fde047', floor: p.floor, life: 0.42
+        });
+      }
+      updateHUD();
+      return;
+    }
+    const hasOverclock = p.augments.has('overclock_2x');
+    const rate = hasOverclock ? Math.max(50, w.fireRate * 0.8) : w.fireRate;
+    if (now - p.lastFireTime < rate) return;
+    if (w.mag <= 0) { startReload(); return; }
+
+    p.lastFireTime = now;
+    w.mag -= 1;
+    p.muzzleFlash = 0.08;
+    sfx.fire(w.id, w.upgraded);
+    const mx = p.x + Math.cos(p.angle) * 24, my = p.y + Math.sin(p.angle) * 24;
+
+    if (w.id === 'gale_cannon') {
+      state.camera.shake = 11;
+      state.shockwaves.push({ x: mx, y: my, angle: p.angle, cone: w.coneAngle, radius: 20, maxRadius: w.range, upgraded: w.upgraded, floor: p.floor, life: 0.34, maxLife: 0.34 });
+      for (let i = state.bots.length - 1; i >= 0; i--) {
+        const b = state.bots[i];
+        if (b.floor !== p.floor) continue;
+        const dx = b.x - p.x, dy = b.y - p.y, d = Math.hypot(dx, dy);
+        if (d <= w.range + b.radius) {
+          const angToB = Math.atan2(dy, dx);
+          let diff = angToB - p.angle;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          if (Math.abs(diff) <= w.coneAngle * 0.5 && hasLineOfSight(p.x, p.y, b.x, b.y, p.floor)) {
+            b.vx += Math.cos(angToB) * 660;
+            b.vy += Math.sin(angToB) * 660;
+            damageBot(b, w.damage, false);
+          }
+        }
+      }
+    } else {
+      state.camera.shake = w.id === 'emerald_pistol' ? 5 : 2.8;
+      const shots = w.pellets + (hasOverclock ? 1 : 0);
+      for (let i = 0; i < shots; i++) {
+        const ang = p.angle + (Math.random() - 0.5) * w.spread + (hasOverclock && i === shots - 1 ? 0.03 : 0);
+        state.projectiles.push({
+          x: mx, y: my, vx: Math.cos(ang) * w.speed, vy: Math.sin(ang) * w.speed,
+          damage: w.damage, weaponId: w.id, upgraded: w.upgraded, splashRadius: w.splashRadius || 0,
+          color: w.upgraded ? '#e879f9' : w.color, floor: p.floor, life: 1.2
+        });
+      }
+    }
+    if (w.mag === 0 && w.reserve > 0) startReload();
+    updateHUD();
+  }
+
+  function triggerEmeraldSplash(x, y, radius, baseDamage, floorNum, upgraded = false) {
+    sfx.plasmaSplash();
+    state.splashZones.push({ x, y, radius, floor: floorNum, life: 0.42, maxLife: 0.42 });
+    for (let i = 0; i < 42; i++) {
+      const ang = Math.random() * Math.PI * 2, spd = 45 + Math.random() * 280, core = i % 3 === 0;
+      const col = upgraded ? (core ? '#f5d0fe' : '#e879f9') : (core ? '#86efac' : '#22c55e');
+      spawnParticle(x, y, Math.cos(ang) * spd, Math.sin(ang) * spd, core ? 4.5 : 2.6 + Math.random() * 2.4, col, floorNum, 0.35 + Math.random() * 0.3);
+    }
+    for (let i = state.bots.length - 1; i >= 0; i--) {
+      const b = state.bots[i];
+      if (b.floor !== floorNum) continue;
+      const d = dist2D(b.x, b.y, x, y);
+      if (d <= radius + b.radius) damageBot(b, Math.round(baseDamage * 0.75 * Math.max(0.4, 1 - d / (radius + b.radius))), false);
+    }
+  }
+
+  // Wave progression, spawning, and bot movement
+  const getWaveBotCount = (w) => w === 1 ? 5 : w === 2 ? 7 : w === 3 ? 10 : Math.round(10 + (w - 3) * 4.5);
+  const getWaveSpawnInterval = (w) => w <= 5 ? [0, 3.6, 3.1, 2.65, 2.25, 1.9][w] : Math.max(0.75, 1.8 - (w - 5) * 0.14);
+
+  function spawnBot() {
+    const candidates = [];
+    for (const fl of [1, 2]) for (const b of state.decks[fl].barriers) if (state.unlockedZones.has(b.zone)) candidates.push(b);
+    if (!candidates.length) candidates.push(...state.decks[1].barriers.filter((b) => b.zone === 'start_bay'));
+    const bar = candidates[Math.floor(Math.random() * candidates.length)];
+    const hp = Math.round(115 + (state.wave - 1) * 46);
+    const isSprinter = Math.random() < Math.min(1, state.wave / 100);
+    const baseSpd = Math.min(168, 66 + (state.wave - 1) * 9 + Math.random() * 14);
+    state.bots.push({
+      x: bar.spawnX, y: bar.spawnY, vx: 0, vy: 0, radius: 16, floor: bar.floor,
+      hp, maxHp: hp, speed: isSprinter ? Math.max(155, baseSpd * 1.18) : baseSpd,
+      isSprinter, state: 'approaching_barrier', targetBarrier: bar,
+      attackCooldown: 0, hitFlash: 0, stairCooldown: 0, stuckTimer: 0, lastCheckX: bar.spawnX, lastCheckY: bar.spawnY
+    });
+  }
+
+  function triggerGameOver() {
+    state.gameOver = true;
+    state.running = false;
+    $('finalWave').textContent = state.wave;
+    $('finalContained').textContent = state.player.contained;
+    $('finalCredits').textContent = state.player.credits;
+    $('hudOverlay').classList.add('hidden');
+    $('gameOverOverlay').classList.remove('hidden');
+  }
+
+  function updateBots(dt) {
+    const p = state.player;
+    for (let i = 0; i < state.bots.length; i++) {
+      const b = state.bots[i];
+      if (b.hitFlash > 0) b.hitFlash -= dt;
+      if (b.attackCooldown > 0) b.attackCooldown -= dt;
+      if (b.stairCooldown > 0) b.stairCooldown -= dt;
+      b.x += b.vx * dt; b.y += b.vy * dt;
+      const damp = Math.pow(0.04, dt);
+      b.vx *= damp; b.vy *= damp;
+
+      if (b.state === 'approaching_barrier') {
+        const bar = b.targetBarrier, bx = bar.x + bar.w / 2, by = bar.y + bar.h / 2;
+        if (dist2D(bx, by, b.x, b.y) > 28) {
+          const ang = Math.atan2(by - b.y, bx - b.x), mult = b.isSprinter ? 0.92 : 0.85;
+          b.x += Math.cos(ang) * b.speed * mult * dt;
+          b.y += Math.sin(ang) * b.speed * mult * dt;
+        } else if (bar.panels > 0) {
+          bar.breachTimer += dt * (b.isSprinter ? 1.1 : 1.0);
+          if (bar.breachTimer >= 1.25) { bar.breachTimer = 0; bar.panels = Math.max(0, bar.panels - 1); }
+        } else b.state = 'entering_barrier';
+        continue;
+      }
+
+      if (b.state === 'entering_barrier') {
+        const bar = b.targetBarrier;
+        if (dist2D(bar.entryX, bar.entryY, b.x, b.y) > 10) {
+          const ang = Math.atan2(bar.entryY - b.y, bar.entryX - b.x);
+          b.x += Math.cos(ang) * b.speed * 1.15 * dt;
+          b.y += Math.sin(ang) * b.speed * 1.15 * dt;
+        } else b.state = 'chasing';
+        continue;
+      }
+
+      let goalX = p.x, goalY = p.y;
+      if (b.floor !== p.floor) {
+        const openStairs = state.decks[b.floor].stairs.filter((s) => s.unlocked);
+        if (openStairs.length) {
+          let bestS = openStairs[0], bestD = Infinity;
+          for (const s of openStairs) {
+            const d = dist2D(s.x + s.w / 2, s.y + s.h / 2, b.x, b.y);
+            if (d < bestD) { bestD = d; bestS = s; }
+          }
+          goalX = bestS.x + bestS.w / 2; goalY = bestS.y + bestS.h / 2;
+          if (b.stairCooldown <= 0 && (bestD < 36 || pointInRect(b.x, b.y, bestS))) {
+            b.floor = bestS.targetFloor; b.x = bestS.landingX; b.y = bestS.landingY; b.stairCooldown = 1.6;
+            continue;
+          }
+        }
+      } else if (b.floor === 1) {
+        const door = state.decks[1].doors[0];
+        if (door?.open && (b.x < 550) !== (p.x < 550)) {
+          const dcx = door.x + door.w / 2, dcy = door.y + door.h / 2;
+          const far = Math.abs(b.x - dcx) > 36 || Math.abs(b.y - dcy) > 26;
+          goalX = dcx + (far ? (b.x < 550 ? -24 : 24) : (b.x < 550 ? 34 : -34));
+          goalY = dcy;
+        }
+      } else if (b.floor === 2 && (b.x < 550) !== (p.x < 550)) {
+        const far = Math.abs(b.x - 560) > 36 || Math.abs(b.y - 330) > 48;
+        goalX = 560 + (far ? (b.x < 550 ? -24 : 24) : (b.x < 550 ? 34 : -34));
+        goalY = 330;
+      }
+
+      const ang = Math.atan2(goalY - b.y, goalX - b.x);
+      let moveX = Math.cos(ang), moveY = Math.sin(ang);
+      const solids = getFloorMovementRects(b.floor, true);
+      const fx = b.x + moveX * (b.radius + 10), fy = b.y + moveY * (b.radius + 10);
+      for (const rect of solids) {
+        if (pointInRect(fx, fy, rect)) {
+          const p1x = -moveY, p1y = moveX, p2x = moveY, p2y = -moveX;
+          const use1 = p1x * (goalX - b.x) + p1y * (goalY - b.y) >= p2x * (goalX - b.x) + p2y * (goalY - b.y);
+          moveX = moveX * 0.35 + (use1 ? p1x : p2x) * 0.9;
+          moveY = moveY * 0.35 + (use1 ? p1y : p2y) * 0.9;
+          break;
+        }
+      }
+
+      const norm = Math.hypot(moveX, moveY) || 1;
+      b.x += (moveX / norm) * b.speed * dt;
+      b.y += (moveY / norm) * b.speed * dt;
+
+      const sep = (Math.abs(b.x - 560) < 48 ? 0.25 : 0.75) * 0.5;
+      for (let j = i + 1; j < state.bots.length; j++) {
+        const other = state.bots[j];
+        if (other.floor !== b.floor || other.state !== 'chasing') continue;
+        const dx = b.x - other.x, dy = b.y - other.y, d = Math.hypot(dx, dy), minD = b.radius + other.radius - 2;
+        if (d > 0.01 && d < minD) {
+          const push = (minD - d) * sep, nx = dx / d, ny = dy / d;
+          b.x += nx * push; b.y += ny * push; other.x -= nx * push; other.y -= ny * push;
+        }
+      }
+
+      for (const rect of solids) { const r = circleRectResolve(b.x, b.y, b.radius, rect); b.x = r.x; b.y = r.y; }
+
+      b.stuckTimer += dt;
+      if (b.stuckTimer >= 0.75) {
+        if (dist2D(b.x, b.y, b.lastCheckX, b.lastCheckY) < 10) {
+          const sa = ang + (Math.random() < 0.5 ? Math.PI / 2 : -Math.PI / 2);
+          b.x += Math.cos(sa) * 14; b.y += Math.sin(sa) * 14;
+        }
+        b.lastCheckX = b.x; b.lastCheckY = b.y; b.stuckTimer = 0;
+      }
+
+      if (b.floor === p.floor && dist2D(p.x, p.y, b.x, b.y) <= b.radius + p.radius + 8 && b.attackCooldown <= 0) {
+        b.attackCooldown = 1.65;
+        p.health = Math.max(0, p.health - 34);
+        p.regenDelay = p.augments.has('vita_surge') ? 2.2 : 4.2;
+        p.hurtFlash = 0.35;
+        state.camera.shake = 8;
+        sfx.hurt();
+        updateHUD();
+        if (p.health <= 0) {
+          if (p.augments.has('vita_surge')) {
+            p.augments.delete('vita_surge'); p.health = p.maxHealth; p.regenDelay = 0; p.hurtFlash = 0.5;
+            spawnFloatingText(p.x, p.y - 24, 'VITA-SURGE REVIVED!', '#38bdf8');
+            updateHUD();
+          } else { triggerGameOver(); return; }
+        }
+      }
+    }
+  }
+
+  function updateInteractionPrompt() {
+    const p = state.player, f = state.decks[p.floor], el = $('interactPrompt');
+    let closest = null, best = 78;
+    const consider = (x, y, item) => { const d = dist2D(p.x, p.y, x, y); if (d < best) { best = d; closest = item; } };
+
+    for (const d of f.doors) if (!d.open) consider(d.x + d.w / 2, d.y + d.h / 2, { type: 'door', obj: d, label: `to Open ${d.name} [Cost: ${d.cost}]` });
+    for (const s of f.stairs) consider(s.x + s.w / 2, s.y + s.h / 2, { type: 'stairs', obj: s, label: s.unlocked ? `to Use ${s.label}` : `to Unlock Staircase [Cost: ${s.cost}]` });
+    if (f.mysteryCrate) {
+      const c = f.mysteryCrate;
+      if (c.state === 'idle') consider(c.x + c.w / 2, c.y + c.h / 2, { type: 'mystery_crate', obj: c, label: `for Mystery Crate [Cost: ${c.cost}]` });
+      else if (c.state === 'ready' && c.rolledWeaponId && WEAPONS[c.rolledWeaponId]) consider(c.x + c.w / 2, c.y + c.h / 2, { type: 'mystery_crate', obj: c, label: `to Take ${WEAPONS[c.rolledWeaponId].name}` });
+    }
+    if (f.augmentMachine) consider(f.augmentMachine.x + f.augmentMachine.w / 2, f.augmentMachine.y + f.augmentMachine.h / 2, { type: 'augment_lab', obj: f.augmentMachine, label: 'to Access Augmentation Matrix' });
+    if (f.generator && state.decks[1].externalTurbine?.spunUp && !f.generator.on) {
+      consider(f.generator.x + f.generator.w / 2, f.generator.y + f.generator.h / 2, { type: 'generator', obj: f.generator, label: 'to Activate Generator' });
+    }
+    if (f.packAPunch && f.secretCrackedWall?.breached) {
+      const pap = f.packAPunch, cur = p.weapons[p.activeSlot];
+      if (cur && !cur.upgraded) consider(pap.x + pap.w / 2, pap.y + pap.h / 2, { type: 'pack_a_punch', obj: pap, label: `to Overcharge ${cur.name} [Cost: ${pap.cost}]` });
+      else if (cur?.upgraded) consider(pap.x + pap.w / 2, pap.y + pap.h / 2, { type: 'pack_a_punch_done', label: `${cur.name} Already Overcharged` });
+    }
+    for (const wb of f.wallBuys) {
+      if (wb.eastVault && !f.eastVaultDoor?.open) continue;
+      const def = WEAPONS[wb.weaponId];
+      if (!def) continue;
+      const owned = p.weapons.some((w) => w.id === wb.weaponId);
+      consider(wb.x, wb.y, { type: 'wallbuy', obj: wb, label: owned ? `to Recharge ${def.name} [Cost: ${wb.ammoCost}]` : `to Buy ${def.name} [Cost: ${wb.cost}]` });
+    }
+    for (const b of f.barriers) if (b.panels < b.maxPanels) consider(b.x + b.w / 2, b.y + b.h / 2, { type: 'barrier', obj: b, label: 'to Repair Barrier (+10)' });
+
+    const curWep = p.weapons[p.activeSlot];
+    if (!closest && curWep && curWep.mag === 0 && curWep.reserve > 0 && !p.reloading) closest = { type: 'reload_hint' };
+
+    state.activePrompt = closest;
+    if (!closest) { el.classList.add('hidden'); return; }
+    el.classList.remove('hidden');
+    const uKey = formatKeyCode(keybinds.interact), rKey = formatKeyCode(keybinds.reload);
+    if (closest.type === 'reload_hint') el.innerHTML = `<span class="text-amber-300 font-bold">DEPLETED CELL</span> — Press <span class="px-1.5 py-0.5 mx-1 rounded bg-amber-500/20 border border-amber-400/50 text-amber-300 font-bold">${rKey}</span> to Reload`;
+    else if (closest.type === 'pack_a_punch_done') el.innerHTML = `<span class="text-fuchsia-300 font-bold">${closest.label}</span>`;
+    else el.innerHTML = `Press <span class="px-1.5 py-0.5 mx-1 rounded bg-amber-500/20 border border-amber-400/50 text-amber-300 font-bold">${uKey}</span> ${closest.label}`;
+  }
+
+  function updateSprintHUD() {
+    const p = state.player;
+    $('sprintBar').style.width = `${Math.max(0, Math.min(100, (p.sprintTime / p.maxSprintTime) * 100))}%`;
+    $('sprintText').textContent = `${p.sprintTime.toFixed(1)}s`;
+  }
+
+  function updateHUD() {
+    const p = state.player;
+    $('waveDisplay').textContent = state.wave;
+    $('deckDisplay').textContent = state.decks[p.floor].name;
+    $('creditsDisplay').textContent = p.credits;
+    $('deactivatedDisplay').textContent = `Containment: ${p.contained}`;
+    $('integrityBar').style.width = `${Math.max(0, Math.min(100, (p.health / p.maxHealth) * 100))}%`;
+    $('integrityText').textContent = `${Math.ceil(p.health)} / ${p.maxHealth}`;
+
+    const augBar = $('activeAugmentsBar');
+    augBar.innerHTML = '';
+    for (const aug of ALL_AUGMENTATIONS) {
+      if (!p.augments.has(aug.id)) continue;
+      const b = document.createElement('span');
+      b.className = `px-2 py-0.5 rounded-md border text-[10px] font-extrabold uppercase tracking-wider ${aug.badgeColor}`;
+      b.textContent = aug.name;
+      augBar.appendChild(b);
+    }
+
+    const puBar = $('activePowerupsBar');
+    puBar.innerHTML = '';
+    for (const [key, cls, label] of [
+      ['doubleCredits', 'bg-amber-950/90 border-amber-400/60 text-amber-200', '2X CR'],
+      ['instakill', 'bg-rose-950/90 border-rose-400/60 text-rose-200', 'INSTAKILL']
+    ]) {
+      if (state.powerupTimers[key] > 0) {
+        const b = document.createElement('span');
+        b.className = `px-2 py-0.5 rounded-md border text-[10px] font-extrabold uppercase tracking-wider ${cls}`;
+        b.textContent = `${label} ${state.powerupTimers[key].toFixed(0)}s`;
+        puBar.appendChild(b);
+      }
+    }
+
+    const w = p.weapons[p.activeSlot];
+    if (w) {
+      $('weaponName').textContent = w.name;
+      $('weaponName').className = 'text-sm sm:text-base font-extrabold tracking-wide uppercase ' + (w.upgraded ? 'text-fuchsia-400' : w.isFlamethrower ? 'text-orange-400' : 'text-amber-400');
+      $('weaponSlotBadge').textContent = `${p.activeSlot + 1} / ${Math.max(1, p.weapons.length)} [${formatKeyCode(keybinds.switchWeapon)}]`;
+      $('magAmmo').textContent = w.isFlamethrower ? Math.ceil(w.mag) : w.mag;
+      $('reserveAmmo').textContent = w.isFlamethrower ? 'FUEL' : w.reserve;
+      $('reloadIndicator').classList.toggle('hidden', !p.reloading);
+    }
+    updateSprintHUD();
+  }
+
+  function update(dt) {
+    if (!state.running || state.paused || state.augmentOpen || state.gameOver) return;
+    const p = state.player, now = performance.now();
+
+    if (p.stairCooldown > 0) p.stairCooldown -= dt;
+    if (p.slashCooldown > 0) p.slashCooldown -= dt;
+    if (p.hurtFlash > 0) p.hurtFlash -= dt;
+    if (p.muzzleFlash > 0) p.muzzleFlash -= dt;
+    if (state.repairCooldown > 0) state.repairCooldown -= dt;
+    if (state.camera.shake > 0) state.camera.shake = Math.max(0, state.camera.shake - 28 * dt);
+    if (state.powerupTimers.doubleCredits > 0) state.powerupTimers.doubleCredits = Math.max(0, state.powerupTimers.doubleCredits - dt);
+    if (state.powerupTimers.instakill > 0) state.powerupTimers.instakill = Math.max(0, state.powerupTimers.instakill - dt);
+
+    for (let i = state.powerups.length - 1; i >= 0; i--) {
+      const pu = state.powerups[i];
+      pu.life -= dt;
+      if (pu.life <= 0) { state.powerups.splice(i, 1); continue; }
+      if (pu.floor === p.floor && dist2D(p.x, p.y, pu.x, pu.y) <= p.radius + pu.radius + 10) {
+        state.powerups.splice(i, 1); applyPowerup(pu.type, pu.x, pu.y);
+      }
+    }
+
+    if (state.spawnKey?.floor === p.floor && dist2D(p.x, p.y, state.spawnKey.x, state.spawnKey.y) <= p.radius + state.spawnKey.radius + 10) {
+      const { x, y } = state.spawnKey;
+      state.hiddenKeyInventory.push(state.spawnKey);
+      state.spawnKey = null;
+      spawnFloatingText(x, y - 10, 'KEY STORED', '#fbbf24');
+      sfx.buy();
+    }
+
+    if (p.reloading && now >= p.reloadEndTime) {
+      const w = p.weapons[p.activeSlot];
+      const take = Math.min(w.magSize - w.mag, w.reserve);
+      w.mag += take; w.reserve -= take; p.reloading = false;
+      updateHUD();
+    }
+
+    const activeWep = p.weapons[p.activeSlot];
+    if (state.mouse.down && activeWep?.auto && !p.reloading) tryFireWeapon();
+
+    // Flamethrower fuel drain (10/s) while firing and regen after 1s idle
+    const flameWep = p.weapons.find((w) => w.isFlamethrower);
+    if (flameWep) {
+      const isFiringFlame = state.mouse.down && activeWep?.isFlamethrower && !p.reloading && flameWep.mag > 0;
+      if (isFiringFlame) {
+        flameWep.mag = Math.max(0, flameWep.mag - 10 * dt);
+        updateHUD();
+      } else if (now - p.lastFireTime >= 1000 && flameWep.mag < flameWep.magSize) {
+        flameWep.mag = Math.min(flameWep.magSize, flameWep.mag + 20 * dt);
+        updateHUD();
+      }
+    }
+
+    // Player movement, thruster sprint, and wall collision
+    let moveX = 0, moveY = 0;
+    if (state.keys[keybinds.moveUp] || state.keys.ArrowUp) moveY -= 1;
+    if (state.keys[keybinds.moveDown] || state.keys.ArrowDown) moveY += 1;
+    if (state.keys[keybinds.moveLeft] || state.keys.ArrowLeft) moveX -= 1;
+    if (state.keys[keybinds.moveRight] || state.keys.ArrowRight) moveX += 1;
+    if (state.touch.active) { moveX += state.touch.dx; moveY += state.touch.dy; }
+
+    const isMoving = Math.hypot(moveX, moveY) > 0.05;
+    const sprintPressed = Boolean(state.keys[keybinds.sprint] || state.keys.ShiftRight || state.touchSprintHeld);
+    if (sprintPressed && isMoving && p.sprintTime > 0) {
+      p.isSprinting = true;
+      p.sprintTime = Math.max(0, p.sprintTime - dt);
+    } else {
+      p.isSprinting = false;
+      p.sprintTime = Math.min(p.maxSprintTime, p.sprintTime + dt * 0.65);
+    }
+    updateSprintHUD();
+
+    if (isMoving) {
+      const mag = Math.hypot(moveX, moveY);
+      const mult = p.isSprinting ? (p.augments.has('staminup') ? 1.55 : 1.4) : 1.0;
+      p.x += (moveX / mag) * p.speed * mult * dt;
+      p.y += (moveY / mag) * p.speed * mult * dt;
+    }
+
+    const pSolids = getFloorMovementRects(p.floor, true);
+    for (const rect of pSolids) {
+      const r = circleRectResolve(p.x, p.y, p.radius, rect);
+      p.x = r.x;
+      p.y = r.y;
+    }
+
+    // Clamp to outpost perimeter (allowing access to breached Pack-a-Punch vault and opened East Chamber)
+    const maxAllowedX = (p.floor === 2 && state.decks[2].secretCrackedWall?.breached && p.y >= 440 && p.y <= 620)
+      ? (state.decks[2].eastVaultDoor?.open ? 1440 - p.radius : 1220 - p.radius)
+      : 1020 - p.radius;
+    p.x = Math.max(60 + p.radius, Math.min(maxAllowedX, p.x));
+    p.y = Math.max(80 + p.radius, Math.min(600 - p.radius, p.y));
+
+    if (p.regenDelay > 0) p.regenDelay -= dt;
+    else if (p.health < p.maxHealth) {
+      p.health = Math.min(p.maxHealth, p.health + (p.augments.has('vita_surge') ? 28 : 18) * dt);
+      updateHUD();
+    }
+
+    state.camera.x += (p.x - state.camera.x) * Math.min(1, dt * 10);
+    state.camera.y += (p.y - state.camera.y) * Math.min(1, dt * 10);
+    const dpr = window.devicePixelRatio || 1, viewW = canvas.width / dpr, viewH = canvas.height / dpr;
+    state.mouse.worldX = state.mouse.x - viewW / 2 + state.camera.x;
+    state.mouse.worldY = state.mouse.y - viewH / 2 + state.camera.y;
+    p.angle = Math.atan2(state.mouse.worldY - p.y, state.mouse.worldX - p.x);
+
+    const crate = state.decks[1].mysteryCrate;
+    if (crate) {
+      if (crate.state === 'rolling') {
+        crate.timer -= dt;
+        if (Math.random() < 0.35) crate.cycleWeaponId = rollMysteryCrateWeapon(false);
+        if (crate.timer <= 0) { crate.state = 'ready'; crate.rolledWeaponId = rollMysteryCrateWeapon(true); crate.timer = 11.0; }
+      } else if (crate.state === 'ready') {
+        crate.timer -= dt;
+        if (crate.timer <= 0) { crate.state = 'idle'; crate.rolledWeaponId = null; }
+      }
+    }
+
+    const banner = $('waveBanner');
+    if (state.intermissionTimer > 0) {
+      state.intermissionTimer -= dt;
+      banner.classList.remove('hidden');
+      banner.textContent = `Next Wave in ${Math.max(1, Math.ceil(state.intermissionTimer))}s...`;
+      if (state.intermissionTimer <= 0) {
+        state.intermissionTimer = 0; banner.classList.add('hidden'); state.wave += 1;
+        state.botsToSpawn = getWaveBotCount(state.wave); state.botsSpawned = 0; state.spawnTimer = 0.6;
+        sfx.waveStart(); updateHUD();
+      }
+    } else {
+      banner.classList.add('hidden');
+      if (state.botsSpawned < state.botsToSpawn) {
+        state.spawnTimer -= dt;
+        if (state.spawnTimer <= 0) { spawnBot(); state.botsSpawned += 1; state.spawnTimer = getWaveSpawnInterval(state.wave); }
+      } else if (!state.bots.length) state.intermissionTimer = 9.0;
+    }
+
+    updateBots(dt);
+
+    const occluders = getSightOccluders(p.floor), secretWall = state.decks[2].secretCrackedWall;
+    const extTurbine = p.floor === 1 ? state.decks[1].externalTurbine : null;
+    for (let i = state.projectiles.length - 1; i >= 0; i--) {
+      const pr = state.projectiles[i];
+      pr.life -= dt;
+      if (pr.life <= 0 || pr.floor !== p.floor) { state.projectiles.splice(i, 1); continue; }
+      const px = pr.x, py = pr.y;
+      pr.x += pr.vx * dt; pr.y += pr.vy * dt;
+
+      if (extTurbine && pr.weaponId === 'aligner' && pr.upgraded && circleSegmentHit(extTurbine.x, extTurbine.y, extTurbine.radius + 14, px, py, pr.x, pr.y)) {
+        if (!extTurbine.spunUp) {
+          extTurbine.spunUp = true;
+          sfx.buy();
+          spawnFloatingText(extTurbine.x, extTurbine.y - 26, 'TURBINE SPINNING', '#22d3ee');
+        }
+        extTurbine.spinSpeed = Math.min(18, extTurbine.spinSpeed + 7);
+        for (let k = 0; k < 8; k++) {
+          const a = Math.random() * Math.PI * 2, sp = 50 + Math.random() * 110;
+          spawnParticle(extTurbine.x, extTurbine.y, Math.cos(a) * sp, Math.sin(a) * sp, 2.5, '#22d3ee', 1, 0.3);
+        }
+      }
+
+      if (pr.floor === 1 && !state.spawnPillarBroken && pr.weaponId === 'emerald_pistol' && pr.upgraded) {
+        const sp = state.decks[1].walls.find((w) => w.spawnPillar);
+        if (sp && pointInRect(pr.x, pr.y, sp)) {
+          state.spawnPillarBroken = true;
+          state.spawnKey = { id: 'spawn_pillar_key', x: sp.x + sp.w / 2, y: sp.y + sp.h / 2, floor: 1, radius: 12 };
+          triggerEmeraldSplash(px, py, pr.splashRadius, pr.damage, pr.floor, pr.upgraded);
+          state.projectiles.splice(i, 1); continue;
+        }
+      }
+
+      if (pr.floor === 2 && pr.weaponId === 'emerald_pistol' && secretWall && !secretWall.breached && pointInRect(pr.x, pr.y, secretWall)) {
+        secretWall.breached = true;
+        triggerEmeraldSplash(px, py, pr.splashRadius, pr.damage, pr.floor, pr.upgraded);
+        spawnFloatingText(secretWall.x, secretWall.y + 40, 'VAULT UNSEALED!', '#4ade80');
+        state.projectiles.splice(i, 1); continue;
+      }
+
+      if (occluders.some((r) => pointInRect(pr.x, pr.y, r))) {
+        if (pr.weaponId === 'aligner') {
+          if (Math.random() < 0.35) spawnParticle(px, py, (Math.random() - 0.5) * 60, (Math.random() - 0.5) * 60, 2, pr.color, pr.floor, 0.16);
+        } else {
+          if (pr.weaponId === 'emerald_pistol') triggerEmeraldSplash(px, py, pr.splashRadius, pr.damage, pr.floor, pr.upgraded);
+          else for (let k = 0; k < 5; k++) { const a = Math.random() * Math.PI * 2; spawnParticle(px, py, Math.cos(a) * 80, Math.sin(a) * 80, 2, pr.color, pr.floor, 0.2); }
+          state.projectiles.splice(i, 1); continue;
+        }
+      }
+
+      const hitBot = state.bots.find((b) => b.floor === pr.floor && dist2D(b.x, b.y, pr.x, pr.y) <= b.radius + 5);
+      if (hitBot) {
+        if (pr.weaponId === 'emerald_pistol') triggerEmeraldSplash(pr.x, pr.y, pr.splashRadius, pr.damage, pr.floor, pr.upgraded);
+        damageBot(hitBot, pr.damage, false);
+        state.projectiles.splice(i, 1);
+      }
+    }
+
+    for (const arr of [state.particles, state.slashArcs, state.shockwaves, state.splashZones, state.floatingTexts]) {
+      for (let i = arr.length - 1; i >= 0; i--) {
+        const it = arr[i];
+        it.life -= dt;
+        if ('vx' in it) { it.x += it.vx * dt; it.y += it.vy * dt; if ('size' in it) { it.vx *= 0.92; it.vy *= 0.92; } }
+        if ('maxRadius' in it) it.radius = 20 + (1 - Math.max(0, it.life / it.maxLife)) * (it.maxRadius - 20);
+        if (it.life <= 0) arr.splice(i, 1);
+      }
+    }
+
+    if (state.decks[1]?.externalTurbine) {
+      const tb = state.decks[1].externalTurbine;
+      if (tb.spunUp) {
+        tb.spinSpeed = Math.max(6.5, tb.spinSpeed - dt * 1.4);
+        tb.angle = (tb.angle + tb.spinSpeed * dt) % (Math.PI * 2);
+      }
+    }
+
+    updateInteractionPrompt();
+  }
+
+  // Lighting, raycasted shadows, and world rendering
+  function drawRadialGlow(x, y, r0, r1, stops, addMode = true) {
+    ctx.save();
+    if (addMode) ctx.globalCompositeOperation = 'screen';
+    const g = ctx.createRadialGradient(x, y, r0, x, y, r1);
+    for (const [pos, col] of stops) g.addColorStop(pos, col);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function tracePoly(targetCtx, poly) {
+    if (!poly.length) return;
+    targetCtx.beginPath();
+    targetCtx.moveTo(poly[0].x, poly[0].y);
+    for (let i = 1; i < poly.length; i++) targetCtx.lineTo(poly[i].x, poly[i].y);
+    targetCtx.closePath();
+  }
+
+  function drawEnvironment(deckObj, nowSec) {
+    const secretUnlocked = Boolean(deckObj.secretCrackedWall?.breached);
+    const eastUnlocked = Boolean(deckObj.eastVaultDoor?.open);
+
+    for (const room of deckObj.rooms) {
+      if (room.secret && !secretUnlocked) continue;
+      if (room.eastVault && !eastUnlocked) continue;
+      ctx.fillStyle = state.player.floor === 1 ? '#171c26' : '#1b1d28';
+      ctx.fillRect(room.x, room.y, room.w, room.h);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.032)';
+      ctx.lineWidth = 1;
+      for (let gx = room.x; gx <= room.x + room.w; gx += 46) { ctx.beginPath(); ctx.moveTo(gx, room.y); ctx.lineTo(gx, room.y + room.h); ctx.stroke(); }
+      for (let gy = room.y; gy <= room.y + room.h; gy += 46) { ctx.beginPath(); ctx.moveTo(room.x, gy); ctx.lineTo(room.x + room.w, gy); ctx.stroke(); }
+      const ao = ctx.createRadialGradient(room.x + room.w / 2, room.y + room.h / 2, Math.min(room.w, room.h) * 0.25, room.x + room.w / 2, room.y + room.h / 2, Math.max(room.w, room.h) * 0.72);
+      ao.addColorStop(0, 'rgba(0,0,0,0)'); ao.addColorStop(1, 'rgba(0,0,0,0.34)');
+      ctx.fillStyle = ao; ctx.fillRect(room.x, room.y, room.w, room.h);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.045)';
+      ctx.font = '900 20px Inter, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(room.label, room.x + room.w / 2, room.y + room.h / 2 + 8);
+    }
+
+    if (deckObj.lights) {
+      for (const l of deckObj.lights) {
+        if (l.secret && !secretUnlocked) continue;
+        const a = l.intensity * (0.88 + 0.12 * Math.sin(nowSec * 7.5 + l.phase) * Math.cos(nowSec * 13.1 + l.phase * 1.7));
+        drawRadialGlow(l.x, l.y, 4, l.radius, [[0, `rgba(${l.color},${a})`], [0.5, `rgba(${l.color},${a * 0.42})`], [1, `rgba(${l.color},0)`]]);
+        ctx.fillStyle = 'rgba(224, 242, 254, 0.25)';
+        ctx.beginPath(); ctx.arc(l.x, l.y, 3.5, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    for (const stair of deckObj.stairs) {
+      ctx.fillStyle = '#0f131a'; ctx.fillRect(stair.x, stair.y, stair.w, stair.h);
+      ctx.strokeStyle = stair.unlocked ? '#38bdf8' : '#64748b'; ctx.lineWidth = 2; ctx.strokeRect(stair.x, stair.y, stair.w, stair.h);
+      for (let s = 1; s < 7; s++) {
+        ctx.strokeStyle = stair.unlocked ? 'rgba(56,189,248,0.38)' : 'rgba(148,163,184,0.24)';
+        const sy = stair.y + s * (stair.h / 7);
+        ctx.beginPath(); ctx.moveTo(stair.x + 6, sy); ctx.lineTo(stair.x + stair.w - 6, sy); ctx.stroke();
+      }
+      ctx.textAlign = 'center';
+      if (!stair.unlocked) {
+        ctx.strokeStyle = '#d97706'; ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(stair.x + 10, stair.y + 10); ctx.lineTo(stair.x + stair.w - 10, stair.y + stair.h - 10);
+        ctx.moveTo(stair.x + stair.w - 10, stair.y + 10); ctx.lineTo(stair.x + 10, stair.y + stair.h - 10);
+        ctx.stroke();
+        ctx.fillStyle = '#fbbf24'; ctx.font = '800 10px Inter, sans-serif';
+        ctx.fillText('1000 CR', stair.x + stair.w / 2, stair.y + stair.h / 2 + 4);
+      } else {
+        ctx.fillStyle = '#7dd3fc'; ctx.font = '800 9px Inter, sans-serif';
+        ctx.fillText(stair.label, stair.x + stair.w / 2, stair.y + stair.h / 2 + 4);
+      }
+    }
+
+    for (const bar of deckObj.barriers) {
+      const bx = bar.x + bar.w / 2, by = bar.y + bar.h / 2;
+      if (state.unlockedZones.has(bar.zone)) {
+        drawRadialGlow(bx, by, 6, 115, [[0, 'rgba(56,189,248,0.16)'], [0.6, 'rgba(148,163,184,0.06)'], [1, 'rgba(0,0,0,0)']]);
+      }
+      ctx.fillStyle = '#0a0d14'; ctx.fillRect(bar.x, bar.y, bar.w, bar.h);
+      ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.5; ctx.strokeRect(bar.x, bar.y, bar.w, bar.h);
+      for (let k = 0; k < bar.panels; k++) {
+        ctx.fillStyle = k % 2 === 0 ? '#0284c7' : '#0369a1';
+        if (bar.orientation === 'h') ctx.fillRect(bar.x + 8 + k * ((bar.w - 22) / bar.maxPanels), bar.y + 3, 10, bar.h - 6);
+        else ctx.fillRect(bar.x + 3, bar.y + 8 + k * ((bar.h - 22) / bar.maxPanels), bar.w - 6, 10);
+      }
+    }
+
+    if (deckObj.secretCrackedWall) {
+      const sw = deckObj.secretCrackedWall;
+      if (!sw.breached) {
+        ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.65)'; ctx.shadowBlur = 10; ctx.shadowOffsetX = 3; ctx.shadowOffsetY = 4;
+        ctx.fillStyle = '#27303f'; ctx.fillRect(sw.x, sw.y, sw.w, sw.h); ctx.restore();
+        ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.5; ctx.strokeRect(sw.x, sw.y, sw.w, sw.h);
+        ctx.save(); ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(sw.x + 2, sw.y + 18); ctx.lineTo(sw.x + 11, sw.y + 30); ctx.lineTo(sw.x + 6, sw.y + 45);
+        ctx.lineTo(sw.x + 16, sw.y + 58); ctx.lineTo(sw.x + 8, sw.y + 74); ctx.lineTo(sw.x + 17, sw.y + 88);
+        ctx.moveTo(sw.x + 11, sw.y + 30); ctx.lineTo(sw.x + 18, sw.y + 24);
+        ctx.moveTo(sw.x + 16, sw.y + 58); ctx.lineTo(sw.x + 3, sw.y + 64);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(74,222,128,0.45)'; ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(sw.x + 3, sw.y + 19); ctx.lineTo(sw.x + 12, sw.y + 31); ctx.lineTo(sw.x + 7, sw.y + 46);
+        ctx.lineTo(sw.x + 17, sw.y + 59); ctx.lineTo(sw.x + 9, sw.y + 75);
+        ctx.stroke(); ctx.restore();
+      } else {
+        ctx.strokeStyle = 'rgba(74,222,128,0.28)'; ctx.setLineDash([4, 4]); ctx.strokeRect(sw.x, sw.y, sw.w, sw.h); ctx.setLineDash([]);
+      }
+    }
+
+    if (deckObj.eastVaultDoor && secretUnlocked) {
+      const ed = deckObj.eastVaultDoor;
+      if (!ed.open) {
+        ctx.fillStyle = '#312e81';
+        ctx.fillRect(ed.x, ed.y, ed.w, ed.h);
+        ctx.strokeStyle = '#6366f1';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(ed.x, ed.y, ed.w, ed.h);
+      } else {
+        ctx.strokeStyle = 'rgba(129,140,248,0.25)';
+        ctx.setLineDash([4, 4]);
+        ctx.strokeRect(ed.x, ed.y, ed.w, ed.h);
+        ctx.setLineDash([]);
+      }
+    }
+
+    if (deckObj.generator) {
+      const gen = deckObj.generator;
+      ctx.save();
+      ctx.fillStyle = '#1b1d28';
+      ctx.fillRect(gen.x, gen.y, gen.w, gen.h);
+      ctx.strokeStyle = gen.on ? 'rgba(56, 189, 248, 0.35)' : 'rgba(255, 255, 255, 0.06)';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(gen.x, gen.y, gen.w, gen.h);
+      for (let rx = gen.x + 8; rx < gen.x + gen.w - 6; rx += 9) {
+        ctx.beginPath();
+        ctx.moveTo(rx, gen.y + 4);
+        ctx.lineTo(rx, gen.y + gen.h - 4);
+        ctx.stroke();
+      }
+      ctx.fillStyle = gen.on ? 'rgba(56, 189, 248, 0.55)' : 'rgba(148, 163, 184, 0.14)';
+      ctx.beginPath();
+      ctx.arc(gen.x + gen.w - 8, gen.y + 8, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    if (deckObj.packAPunch && secretUnlocked) {
+      const pap = deckObj.packAPunch;
+      drawRadialGlow(pap.x + pap.w / 2, pap.y + pap.h / 2, 8, 115, [[0, 'rgba(232,121,249,0.35)'], [1, 'rgba(232,121,249,0)']]);
+      ctx.fillStyle = '#2e1065'; ctx.fillRect(pap.x, pap.y, pap.w, pap.h);
+      ctx.strokeStyle = '#e879f9'; ctx.lineWidth = 2.5; ctx.strokeRect(pap.x, pap.y, pap.w, pap.h);
+      ctx.fillStyle = '#f5d0fe'; ctx.font = '900 10px Inter, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('PACK-A-PUNCH', pap.x + pap.w / 2, pap.y + pap.h / 2 - 2);
+      ctx.fillStyle = '#fbbf24'; ctx.font = '800 9px Inter, sans-serif';
+      ctx.fillText(`[${pap.cost} CR]`, pap.x + pap.w / 2, pap.y + pap.h / 2 + 11);
+    }
+
+    for (const door of deckObj.doors) {
+      ctx.fillStyle = door.open ? 'transparent' : '#475569';
+      if (!door.open) ctx.fillRect(door.x, door.y, door.w, door.h);
+      ctx.strokeStyle = door.open ? 'rgba(255,255,255,0.08)' : '#94a3b8';
+      ctx.lineWidth = door.open ? 1 : 2;
+      ctx.strokeRect(door.x, door.y, door.w, door.h);
+    }
+
+    if (deckObj.augmentMachine) {
+      const am = deckObj.augmentMachine;
+      drawRadialGlow(am.x + am.w / 2, am.y + am.h / 2, 6, 105, [[0, 'rgba(34, 211, 238, 0.28)'], [1, 'rgba(34, 211, 238, 0)']]);
+      ctx.save();
+      ctx.fillStyle = '#082f49';
+      ctx.fillRect(am.x, am.y, am.w, am.h);
+      ctx.strokeStyle = '#22d3ee';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(am.x, am.y, am.w, am.h);
+      ctx.fillStyle = '#a5f3fc';
+      ctx.font = '900 9px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('AUGMENT', am.x + am.w / 2, am.y + am.h / 2 - 1);
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = '800 8px Inter, sans-serif';
+      ctx.fillText('MATRIX', am.x + am.w / 2, am.y + am.h / 2 + 10);
+      ctx.restore();
+    }
+
+    for (const wb of deckObj.wallBuys) {
+      if (wb.eastVault && !eastUnlocked) continue;
+      const def = WEAPONS[wb.weaponId];
+      if (!def) continue;
+      ctx.save(); ctx.translate(wb.x, wb.y);
+      ctx.strokeStyle = 'rgba(251,191,36,0.75)'; ctx.lineWidth = 2; ctx.strokeRect(-26, -8, 52, 16);
+      ctx.fillStyle = '#fde68a'; ctx.font = '800 9px Inter, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(`${def.name.toUpperCase()} [${wb.cost}]`, 0, wb.facing === 'down' ? 20 : -13);
+      ctx.restore();
+    }
+
+    if (deckObj.mysteryCrate) {
+      const c = deckObj.mysteryCrate;
+      if (c.state !== 'idle') drawRadialGlow(c.x + c.w / 2, c.y + c.h / 2, 8, 130, [[0, 'rgba(250,204,21,0.34)'], [1, 'rgba(250,204,21,0)']]);
+      ctx.fillStyle = '#1e293b'; ctx.fillRect(c.x, c.y, c.w, c.h);
+      ctx.strokeStyle = c.state === 'idle' ? '#f59e0b' : '#fef08a'; ctx.lineWidth = 2.5; ctx.strokeRect(c.x, c.y, c.w, c.h);
+      ctx.textAlign = 'center';
+      if (c.state === 'idle') { ctx.fillStyle = '#fbbf24'; ctx.font = '900 14px Inter, sans-serif'; ctx.fillText('?   ?   ?', c.x + c.w / 2, c.y + c.h / 2 + 5); }
+      else if (c.state === 'rolling') {
+        const wId = c.cycleWeaponId;
+        if (wId === 'aligner') {
+          const rg = ctx.createLinearGradient(c.x + 12, c.y, c.x + c.w - 12, c.y);
+          for (let i = 0; i <= 6; i++) rg.addColorStop(i / 6, `hsl(${(nowSec * 180 + i * 60) % 360}, 100%, 62%)`);
+          ctx.fillStyle = rg;
+        } else ctx.fillStyle = '#fef08a';
+        ctx.font = '800 10px Inter, sans-serif';
+        ctx.fillText((WEAPONS[wId]?.name || '...').toUpperCase(), c.x + c.w / 2, c.y + c.h / 2 + 4);
+      } else if (c.state === 'ready' && c.rolledWeaponId) {
+        const wId = c.rolledWeaponId;
+        if (wId === 'aligner') {
+          const rg = ctx.createLinearGradient(c.x + 12, c.y, c.x + c.w - 12, c.y);
+          for (let i = 0; i <= 6; i++) rg.addColorStop(i / 6, `hsl(${(nowSec * 180 + i * 60) % 360}, 100%, 62%)`);
+          ctx.fillStyle = rg;
+        } else ctx.fillStyle = '#4ade80';
+        ctx.font = '900 10px Inter, sans-serif';
+        ctx.fillText(WEAPONS[wId].name.toUpperCase(), c.x + c.w / 2, c.y + c.h / 2 + 4);
+      }
+    }
+
+    // Solid concrete walls and structural pillars
+    for (const w of deckObj.walls) {
+      if (w.secret && !secretUnlocked) continue;
+      if (w.eastVault && !eastUnlocked) continue;
+      if (state.player.floor === 1 && state.spawnPillarBroken && w.spawnPillar) continue;
+      ctx.save();
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+      ctx.shadowBlur = 12;
+      ctx.shadowOffsetX = 3;
+      ctx.shadowOffsetY = 5;
+      ctx.fillStyle = w.secret ? '#3b0764' : '#263042';
+      ctx.fillRect(w.x, w.y, w.w, w.h);
+      ctx.restore();
+      ctx.strokeStyle = w.secret ? '#a855f7' : '#475569';
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(w.x, w.y, w.w, w.h);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
+      ctx.fillRect(w.x + 2, w.y + 2, Math.max(0, w.w - 4), Math.min(4, Math.max(0, w.h - 4)));
+    }
+  }
+
+  function drawBots(floor) {
+    for (const b of state.bots) {
+      if (b.floor !== floor) continue;
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(Math.atan2(state.player.y - b.y, state.player.x - b.x));
+
+      ctx.beginPath();
+      ctx.arc(0, 0, b.radius, 0, Math.PI * 2);
+      ctx.fillStyle = b.hitFlash > 0 ? '#f8fafc' : (b.isSprinter ? '#7f1d1d' : '#1e293b');
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = b.isSprinter ? '#ef4444' : '#475569';
+      ctx.stroke();
+
+      ctx.fillStyle = '#facc15';
+      ctx.shadowColor = '#facc15';
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.arc(8, -4.5, 2.4, 0, Math.PI * 2);
+      ctx.arc(8, 4.5, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      if (b.hp < b.maxHp) {
+        ctx.rotate(-Math.atan2(state.player.y - b.y, state.player.x - b.x));
+        const bw = 28, bh = 4;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.fillRect(-bw / 2, -b.radius - 10, bw, bh);
+        ctx.fillStyle = b.isSprinter ? '#f87171' : '#38bdf8';
+        ctx.fillRect(-bw / 2, -b.radius - 10, bw * Math.max(0, b.hp / b.maxHp), bh);
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawPowerups(floor, nowSec) {
+    const bob = Math.sin(nowSec * 5) * 3;
+    const style = {
+      double_credits: ['#fbbf24', '2X'],
+      instakill: ['#f87171', 'IK'],
+      max_ammo: ['#34d399', 'AM'],
+      nuke: ['#fb923c', 'NK']
+    };
+    for (const pu of state.powerups) {
+      if (pu.floor !== floor) continue;
+      const [col, label] = style[pu.type] || ['#38bdf8', '?'];
+      drawRadialGlow(pu.x, pu.y + bob, 4, 28, [[0, `${col}66`], [1, `${col}00`]]);
+      ctx.save();
+      ctx.translate(pu.x, pu.y + bob);
+      ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, pu.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = col;
+      ctx.font = '900 9px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(label, 0, 3);
+      ctx.restore();
+    }
+  }
+
+  function drawSpawnKey(floor, nowSec) {
+    const k = state.spawnKey;
+    if (!k || k.floor !== floor) return;
+    const bob = Math.sin(nowSec * 5.5) * 3;
+    drawRadialGlow(k.x, k.y + bob, 4, 34, [[0, 'rgba(251, 191, 36, 0.55)'], [1, 'rgba(251, 191, 36, 0)']]);
+    ctx.save();
+    ctx.translate(k.x, k.y + bob);
+    ctx.fillStyle = '#fbbf24';
+    ctx.strokeStyle = '#fef08a';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(-4, 0, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillRect(1, -2, 10, 4);
+    ctx.fillRect(7, 2, 2.5, 4);
+    ctx.restore();
+  }
+
+  function drawVultureAidEyes(floor) {
+    for (const b of state.bots) {
+      if (b.floor !== floor) continue;
+      const ang = Math.atan2(state.player.y - b.y, state.player.x - b.x);
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(ang);
+      ctx.fillStyle = '#fde047';
+      ctx.shadowColor = '#facc15';
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.arc(8, -4.5, 3, 0, Math.PI * 2);
+      ctx.arc(8, 4.5, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawProjectilesAndEffects(floor) {
+    for (const sp of state.splashZones) {
+      if (sp.floor !== floor) continue;
+      const alpha = Math.max(0, sp.life / sp.maxLife), prog = 1 - alpha;
+      drawRadialGlow(sp.x, sp.y, 4, sp.radius, [[0, `rgba(187,247,208,${alpha * 0.85})`], [0.45, `rgba(34,197,94,${alpha * 0.55})`], [1, 'rgba(16,185,129,0)']], false);
+      ctx.save();
+      ctx.strokeStyle = `rgba(74,222,128,${alpha * 0.95})`; ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.arc(sp.x, sp.y, sp.radius * (0.35 + prog * 0.65), 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = `rgba(167,243,208,${alpha * 0.85})`; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(sp.x, sp.y, sp.radius * (0.15 + prog * 0.5), 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
+
+    for (const sw of state.shockwaves) {
+      if (sw.floor !== floor) continue;
+      const alpha = Math.max(0, sw.life / sw.maxLife);
+      ctx.save();
+      ctx.strokeStyle = sw.upgraded ? `rgba(232,121,249,${alpha * 0.85})` : `rgba(125,211,252,${alpha * 0.85})`;
+      ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.arc(sw.x, sw.y, sw.radius, sw.angle - sw.cone * 0.5, sw.angle + sw.cone * 0.5); ctx.stroke();
+      ctx.strokeStyle = `rgba(224,242,254,${alpha * 0.6})`; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(sw.x, sw.y, sw.radius * 0.72, sw.angle - sw.cone * 0.45, sw.angle + sw.cone * 0.45); ctx.stroke();
+      ctx.restore();
+    }
+
+    for (const pr of state.projectiles) {
+      if (pr.floor !== floor) continue;
+      if (pr.weaponId === 'emerald_pistol') {
+        ctx.save();
+        ctx.fillStyle = pr.upgraded ? '#e879f9' : '#4ade80';
+        ctx.shadowColor = pr.upgraded ? '#d946ef' : '#22c55e'; ctx.shadowBlur = 12;
+        ctx.beginPath(); ctx.arc(pr.x, pr.y, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      } else {
+        ctx.strokeStyle = pr.color; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(pr.x, pr.y); ctx.lineTo(pr.x - pr.vx * 0.022, pr.y - pr.vy * 0.022); ctx.stroke();
+      }
+    }
+
+    for (const pt of state.particles) {
+      if (pt.floor !== floor) continue;
+      ctx.save(); ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+      if (pt.glow) { ctx.shadowColor = pt.color; ctx.shadowBlur = 10; }
+      ctx.fillStyle = pt.color; ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    }
+
+    for (const sl of state.slashArcs) {
+      if (sl.floor !== floor) continue;
+      ctx.save(); ctx.strokeStyle = `rgba(103,232,249,${Math.max(0, sl.life / sl.maxLife) * 0.92})`; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(sl.x, sl.y, sl.radius * 0.85, sl.angle - 0.85, sl.angle + 0.85); ctx.stroke(); ctx.restore();
+    }
+  }
+
+  function drawPlayer(p) {
+    const w = p.weapons[p.activeSlot];
+    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.angle);
+    if (w?.id === 'aligner') ctx.fillStyle = w.upgraded ? '#e879f9' : '#22d3ee';
+    else ctx.fillStyle = w?.upgraded ? '#e879f9' : w?.id === 'emerald_pistol' ? '#22c55e' : w?.id === 'gale_cannon' ? '#38bdf8' : '#94a3b8';
+    ctx.fillRect(10, -3.5, 18, 7);
+    ctx.beginPath(); ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
+    ctx.fillStyle = '#0284c7'; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = '#0369a1'; ctx.stroke();
+    ctx.fillStyle = '#e0f2fe'; ctx.beginPath(); ctx.arc(8, 0, 4.5, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  function render() {
+    const dpr = window.devicePixelRatio || 1, viewW = canvas.width / dpr, viewH = canvas.height / dpr;
+    ctx.save(); ctx.scale(dpr, dpr);
+    ctx.fillStyle = '#05070c'; ctx.fillRect(0, 0, viewW, viewH);
+    if (!state.decks) { ctx.restore(); return; }
+
+    const p = state.player, deckObj = state.decks[p.floor], nowSec = performance.now() * 0.001;
+    const camX = state.camera.x + (state.camera.shake > 0 ? (Math.random() - 0.5) * state.camera.shake : 0);
+    const camY = state.camera.y + (state.camera.shake > 0 ? (Math.random() - 0.5) * state.camera.shake : 0);
+    ctx.translate(viewW / 2 - camX, viewH / 2 - camY);
+
+    drawEnvironment(deckObj, nowSec);
+
+    const visPoly = computeVisibilityPolygon(p.x, p.y, p.floor, 900);
+    if (fogCanvas.width !== canvas.width || fogCanvas.height !== canvas.height) { fogCanvas.width = canvas.width; fogCanvas.height = canvas.height; }
+    fogCtx.save(); fogCtx.setTransform(1, 0, 0, 1, 0, 0); fogCtx.clearRect(0, 0, fogCanvas.width, fogCanvas.height); fogCtx.scale(dpr, dpr);
+    fogCtx.fillStyle = 'rgba(4,6,12,0.76)'; fogCtx.fillRect(0, 0, viewW, viewH);
+    fogCtx.save(); fogCtx.translate(viewW / 2 - camX, viewH / 2 - camY);
+    fogCtx.globalCompositeOperation = 'destination-out'; fogCtx.shadowColor = 'rgba(0,0,0,1)'; fogCtx.shadowBlur = 26;
+    tracePoly(fogCtx, visPoly); fogCtx.fillStyle = 'rgba(0,0,0,1)'; fogCtx.fill();
+    fogCtx.globalCompositeOperation = 'source-over'; fogCtx.shadowBlur = 0;
+    const ef = fogCtx.createRadialGradient(p.x, p.y, 190, p.x, p.y, 640);
+    ef.addColorStop(0, 'rgba(4,6,12,0)'); ef.addColorStop(0.65, 'rgba(4,6,12,0.24)'); ef.addColorStop(1, 'rgba(4,6,12,0.62)');
+    fogCtx.fillStyle = ef; fogCtx.fillRect(camX - viewW, camY - viewH, viewW * 2, viewH * 2);
+    fogCtx.restore(); fogCtx.restore();
+
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(fogCanvas, 0, 0); ctx.restore();
+
+    ctx.save();
+    tracePoly(ctx, visPoly); ctx.clip();
+
+    drawRadialGlow(p.x, p.y, 10, 260, [[0, 'rgba(186,230,253,0.14)'], [0.55, 'rgba(125,211,252,0.05)'], [1, 'rgba(0,0,0,0)']]);
+    ctx.save(); ctx.globalCompositeOperation = 'screen';
+    const bg = ctx.createRadialGradient(p.x, p.y, 14, p.x, p.y, 460);
+    bg.addColorStop(0, 'rgba(224,242,254,0.22)'); bg.addColorStop(0.45, 'rgba(125,211,252,0.09)'); bg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = bg; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.arc(p.x, p.y, 460, p.angle - 0.56, p.angle + 0.56); ctx.closePath(); ctx.fill();
+    if (p.muzzleFlash > 0) {
+      const fa = (p.muzzleFlash / 0.08) * 0.34, mx = p.x + Math.cos(p.angle) * 24, my = p.y + Math.sin(p.angle) * 24;
+      const fg = ctx.createRadialGradient(mx, my, 4, mx, my, 210);
+      fg.addColorStop(0, `rgba(255,240,190,${fa})`); fg.addColorStop(0.5, `rgba(56,189,248,${fa * 0.45})`); fg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(mx, my, 210, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+
+    drawBots(p.floor);
+    drawPowerups(p.floor, nowSec);
+    drawSpawnKey(p.floor, nowSec);
+    drawProjectilesAndEffects(p.floor);
+    ctx.restore();
+
+    // Draw wall-piercing projectiles above the fog/visibility clip so they are visibly seen going through walls
+    for (const pr of state.projectiles) {
+      if (pr.floor !== p.floor || pr.weaponId !== 'aligner') continue;
+      ctx.save();
+      ctx.strokeStyle = pr.color;
+      ctx.lineWidth = 3;
+      ctx.shadowColor = pr.color;
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.moveTo(pr.x, pr.y);
+      ctx.lineTo(pr.x - pr.vx * 0.025, pr.y - pr.vy * 0.025);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (p.augments.has('vulture_aid')) drawVultureAidEyes(p.floor);
+    if (p.floor === 1 && p.augments.has('vulture_aid') && deckObj.externalTurbine) {
+      const tb = deckObj.externalTurbine;
+      ctx.save();
+      ctx.translate(tb.x, tb.y);
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, tb.radius + 8, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.rotate(tb.angle);
+      ctx.fillStyle = '#334155';
+      ctx.strokeStyle = tb.spunUp ? '#38bdf8' : '#facc15';
+      ctx.lineWidth = 2;
+      for (let b = 0; b < 3; b++) {
+        ctx.rotate((Math.PI * 2) / 3);
+        ctx.beginPath();
+        ctx.roundRect(-4, -tb.radius, 8, tb.radius - 4, 3);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.arc(0, 0, 6, 0, Math.PI * 2);
+      ctx.fillStyle = tb.spunUp ? '#22d3ee' : '#94a3b8';
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+    drawPlayer(p);
+
+    for (const ft of state.floatingTexts) {
+      ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, ft.life));
+      ctx.font = '900 13px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ft.x, ft.y); ctx.restore();
+    }
+    ctx.restore();
+
+    ctx.save(); ctx.scale(dpr, dpr);
+    const vig = ctx.createRadialGradient(viewW / 2, viewH / 2, Math.min(viewW, viewH) * 0.32, viewW / 2, viewH / 2, Math.max(viewW, viewH) * 0.72);
+    vig.addColorStop(0, 'rgba(0,0,0,0)'); vig.addColorStop(1, 'rgba(2,4,9,0.48)');
+    ctx.fillStyle = vig; ctx.fillRect(0, 0, viewW, viewH);
+    if (p.hurtFlash > 0) {
+      const hg = ctx.createRadialGradient(viewW / 2, viewH / 2, viewW * 0.25, viewW / 2, viewH / 2, viewW * 0.65);
+      hg.addColorStop(0, 'rgba(220,38,38,0)'); hg.addColorStop(1, `rgba(220,38,38,${p.hurtFlash * 0.85})`);
+      ctx.fillStyle = hg; ctx.fillRect(0, 0, viewW, viewH);
+    }
+    ctx.restore();
+  }
+
+  // Event wiring and animation loop
+  function togglePause() {
+    state.paused = !state.paused;
+    listeningAction = null; state.keys = {}; state.mouse.down = false; state.touchSprintHeld = false;
+    if (state.paused) { renderKeybindsUI(); $('pauseOverlay').classList.remove('hidden'); }
+    else $('pauseOverlay').classList.add('hidden');
+  }
+
+  $('resetKeybindsBtn').addEventListener('click', () => {
+    keybinds = { ...DEFAULT_KEYBINDS }; listeningAction = null; saveKeybinds(); renderKeybindsUI(); syncKeybindLabels();
+  });
+  $('keyholeUnlockBtn').addEventListener('click', (e) => {
+    if (e.isTrusted && state.hiddenKeyInventory.length > 0 && !state.keyholeUnlocked) { state.keyholeUnlocked = true; sfx.buy(); renderAugmentationUI(); }
+  });
+  $('closeAugmentBtn').addEventListener('click', closeAugmentModal);
+
+  window.addEventListener('keydown', (e) => {
+    if (state.paused && listeningAction) {
+      e.preventDefault(); e.stopPropagation();
+      if (e.code === 'Escape') { listeningAction = null; renderKeybindsUI(); return; }
+      const prev = keybinds[listeningAction];
+      for (const act of Object.keys(keybinds)) if (act !== listeningAction && keybinds[act] === e.code) keybinds[act] = prev;
+      keybinds[listeningAction] = e.code; listeningAction = null; state.keys = {}; saveKeybinds(); renderKeybindsUI(); syncKeybindLabels();
+      return;
+    }
+    state.keys[e.code] = true;
+    if (e.code === 'Escape' && state.augmentOpen) { closeAugmentModal(); return; }
+    if (e.code === keybinds.pause && state.running && !state.gameOver && !state.augmentOpen) { togglePause(); return; }
+    if (!state.running || state.paused || state.augmentOpen || state.gameOver) return;
+    if (e.code === keybinds.reload) startReload();
+    else if (e.code === keybinds.switchWeapon) switchWeapon();
+    else if (e.code === keybinds.interact) tryInteract();
+    else if (e.code === keybinds.arcSlash) performArcSlash();
+  });
+
+  window.addEventListener('keyup', (e) => { state.keys[e.code] = false; });
+  window.addEventListener('blur', () => { state.keys = {}; state.mouse.down = false; state.touchSprintHeld = false; });
+
+  canvas.addEventListener('mousemove', (e) => {
+    const r = canvas.getBoundingClientRect();
+    state.mouse.x = e.clientX - r.left; state.mouse.y = e.clientY - r.top;
+  });
+  canvas.addEventListener('mousedown', (e) => {
+    if (e.button === 0) { state.mouse.down = true; if (state.running && !state.paused && !state.augmentOpen && !state.gameOver) tryFireWeapon(); }
+  });
+  window.addEventListener('mouseup', (e) => { if (e.button === 0) state.mouse.down = false; });
+  window.addEventListener('wheel', (e) => { if (state.running && !state.paused && !state.augmentOpen && !state.gameOver && Math.abs(e.deltaY) > 5) switchWeapon(); }, { passive: true });
+
+  canvas.addEventListener('touchstart', (e) => {
+    if (!state.running || state.paused || state.augmentOpen || state.gameOver) return;
+    for (const t of e.changedTouches) {
+      if (t.clientX < window.innerWidth * 0.45 && !state.touch.active) {
+        Object.assign(state.touch, { active: true, id: t.identifier, startX: t.clientX, startY: t.clientY, dx: 0, dy: 0 });
+      } else { state.mouse.x = t.clientX; state.mouse.y = t.clientY; state.mouse.down = true; tryFireWeapon(); }
+    }
+  }, { passive: true });
+
+  canvas.addEventListener('touchmove', (e) => {
+    for (const t of e.changedTouches) {
+      if (state.touch.active && t.identifier === state.touch.id) {
+        const dx = t.clientX - state.touch.startX, dy = t.clientY - state.touch.startY, d = Math.hypot(dx, dy), c = Math.min(d, 45) / 45;
+        state.touch.dx = d > 4 ? (dx / d) * c : 0; state.touch.dy = d > 4 ? (dy / d) * c : 0;
+      } else { state.mouse.x = t.clientX; state.mouse.y = t.clientY; }
+    }
+  }, { passive: true });
+
+  canvas.addEventListener('touchend', (e) => {
+    for (const t of e.changedTouches) {
+      if (state.touch.active && t.identifier === state.touch.id) Object.assign(state.touch, { active: false, id: null, dx: 0, dy: 0 });
+      else state.mouse.down = false;
+    }
+  }, { passive: true });
+
+  for (const id of ['startBtn', 'restartBtn', 'restartFromPauseBtn']) $(id).addEventListener('click', startNewGame);
+  $('pauseBtn').addEventListener('click', () => { if (state.running && !state.gameOver && !state.augmentOpen) togglePause(); });
+  $('resumeBtn').addEventListener('click', () => { if (state.paused) togglePause(); });
+  $('muteBtn').addEventListener('click', () => { sfx.muted = !sfx.muted; $('muteBtn').textContent = sfx.muted ? 'SFX: OFF' : 'SFX: ON'; });
+  $('secretCreditsBtn').addEventListener('click', () => {
+    if (state.running && !state.gameOver) {
+      awardCredits(10000, state.player.x, state.player.y - 22);
+      if (state.hiddenKeyInventory.length === 0) {
+        state.hiddenKeyInventory.push({ id: 'spawn_pillar_key', floor: state.player.floor });
+        spawnFloatingText(state.player.x, state.player.y - 40, 'KEY ACQUIRED', '#fbbf24');
+      }
+      sfx.buy();
+    }
+  });
+
+  const canAct = () => state.running && !state.paused && !state.augmentOpen && !state.gameOver;
+  $('hudSlashBtn').addEventListener('click', () => { if (canAct()) performArcSlash(); });
+  $('touchSlashBtn').addEventListener('click', () => { if (canAct()) performArcSlash(); });
+  $('touchInteractBtn').addEventListener('click', () => { if (canAct()) tryInteract(); });
+  $('touchReloadBtn').addEventListener('click', () => { if (canAct()) startReload(); });
+  $('touchSwitchBtn').addEventListener('click', () => { if (canAct()) switchWeapon(); });
+  $('touchSprintBtn').addEventListener('touchstart', (e) => { e.preventDefault(); state.touchSprintHeld = true; }, { passive: false });
+  $('touchSprintBtn').addEventListener('touchend', () => { state.touchSprintHeld = false; });
+
+  function resizeCanvas() {
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.floor(window.innerWidth * dpr);
+    canvas.height = Math.floor(window.innerHeight * dpr);
+  }
+  window.addEventListener('resize', resizeCanvas);
+
+  function gameLoop(ts) {
+    const dt = Math.min(0.05, Math.max(0.001, (ts - state.lastTime) / 1000));
+    state.lastTime = ts;
+    update(dt);
+    render();
+    requestAnimationFrame(gameLoop);
+  }
+
+  window.onload = () => {
+    resizeCanvas(); syncKeybindLabels(); renderKeybindsUI();
+    state.lastTime = performance.now();
+    requestAnimationFrame(gameLoop);
+  };
+})();
+</script>
+</body>
+</html>
